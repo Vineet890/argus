@@ -4,9 +4,11 @@ version = "0.1.0"
 description = "Agentic Risk & Surveillance Control Plane"
 requires-python = ">=3.11"
 dependencies = [
+    "fastapi>=0.166.0",
     "httpx>=0.29.0",
     "pydantic>=2.14.4",
     "python-dotenv>=1.2.4",
+    "uvicorn[standard]>=0.56.0",
 ]
 
 [tool.ruff]
