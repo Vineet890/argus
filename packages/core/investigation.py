@@ -1,3 +1,4 @@
+from packages.core.knowledge import get_evidence
 from pydantic import BaseModel
 
 from packages.core.audit import AuditLog
@@ -37,6 +38,10 @@ def run_investigation(
     judgment: SeverityJudgment | None = None,
 ) -> RiskReport:
     tickers = resolve_entities(event.headline)
+
+     # NEW: Fetch the 2 most relevant documents for this headline
+    retrieved_evidence = get_evidence(event.headline, top_k=2)
+    
     if judgment is None:
         judgment = judge_severity(event.headline)
 
