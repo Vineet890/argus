@@ -6,7 +6,6 @@ from pydantic import BaseModel, Field
 from packages.core.events import MarketEvent
 from packages.core.investigation import RiskReport, run_investigation
 from packages.core.portfolio import Portfolio, Position
-from packages.core.severity import judge_severity
 
 router = APIRouter()
 
@@ -31,8 +30,8 @@ def create_investigation(request: InvestigationRequest) -> RiskReport:
         positions = [Position(**p) for p in request.positions]
         portfolio = Portfolio(name=request.portfolio_name, positions=positions)
 
-        judgment = judge_severity(request.headline)
-        return run_investigation(event, portfolio, judgment=judgment)
+        # Let run_investigation handle the RAG and the AI internally
+        return run_investigation(event, portfolio)
 
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
