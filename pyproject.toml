@@ -10,3 +10,11 @@ dependencies = [
 [tool.ruff]
 line-length = 88
 target-version = "py311"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
