@@ -1,3 +1,4 @@
+from packages.core.audit import AuditLog
 from pydantic import BaseModel
 
 from packages.core.events import MarketEvent
@@ -30,17 +31,37 @@ def resolve_entities(headline: str) -> list[str]:
     return sorted(list(affected))
 
 
-def run_investigation(event: MarketEvent, portfolio: Portfolio) -> RiskReport:
+def run_investigation(
+    event: MarketEvent,
+    portfolio: Portfolio,
+    audit_log: AuditLog | None = None,
+) -> RiskReport:
     tickers = resolve_entities(event.headline)
-    
-    # Baseline assumption: any affected ticker drops 10%.
-    # Later, the AI agents will determine the exact drop percentage.
-    result = stress_test(portfolio, tickers, drop_fraction=0.10)
-    
-    return RiskReport(
+    drop_fraction = 0.10
+
+    result = stress_test(portfolio, tickers, drop_fraction=drop_fraction)
+
+    report = RiskReport(
         event_id=event.event_id,
         headline=event.headline,
         affected_tickers=tickers,
         expected_loss=result.expected_loss,
         loss_pct_of_portfolio=result.loss_pct_of_portfolio,
     )
+
+    if audit_log is not None:
+        audit_log.append(
+            {
+                "inputs": {
+                    "event": event.model_dump(mode="json"),
+                    "portfolio": portfolio.model_dump(mode="json"),
+                },
+                "assumptions": {
+                    "drop_fraction": drop_fraction,
+                    "resolver": "mock-keyword-v1",
+                },
+                "output": report.model_dump(mode="json"),
+            }
+        )
+
+    return report
