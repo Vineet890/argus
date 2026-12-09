@@ -1,23 +1,22 @@
-from packages.core.audit import AuditLog
 from pydantic import BaseModel
 
+from packages.core.audit import AuditLog
 from packages.core.events import MarketEvent
 from packages.core.portfolio import Portfolio, stress_test
+from packages.core.severity import SeverityJudgment, judge_severity
 
 
 class RiskReport(BaseModel):
     event_id: str
     headline: str
     affected_tickers: list[str]
+    drop_fraction: float
+    severity_source: str
     expected_loss: float
     loss_pct_of_portfolio: float
 
 
 def resolve_entities(headline: str) -> list[str]:
-    """
-    TEMPORARY MOCK: Maps keywords to stock tickers.
-    In Phase 4, this will be replaced by GraphRAG and entity resolution.
-    """
     mapping = {
         "apple": ["AAPL"],
         "tesla": ["TSLA"],
@@ -35,16 +34,20 @@ def run_investigation(
     event: MarketEvent,
     portfolio: Portfolio,
     audit_log: AuditLog | None = None,
+    judgment: SeverityJudgment | None = None,
 ) -> RiskReport:
     tickers = resolve_entities(event.headline)
-    drop_fraction = 0.10
+    if judgment is None:
+        judgment = judge_severity(event.headline)
 
-    result = stress_test(portfolio, tickers, drop_fraction=drop_fraction)
+    result = stress_test(portfolio, tickers, drop_fraction=judgment.drop_fraction)
 
     report = RiskReport(
         event_id=event.event_id,
         headline=event.headline,
         affected_tickers=tickers,
+        drop_fraction=judgment.drop_fraction,
+        severity_source=judgment.source,
         expected_loss=result.expected_loss,
         loss_pct_of_portfolio=result.loss_pct_of_portfolio,
     )
@@ -57,7 +60,9 @@ def run_investigation(
                     "portfolio": portfolio.model_dump(mode="json"),
                 },
                 "assumptions": {
-                    "drop_fraction": drop_fraction,
+                    "drop_fraction": judgment.drop_fraction,
+                    "severity_source": judgment.source,
+                    "severity_reason": judgment.reason,
                     "resolver": "mock-keyword-v1",
                 },
                 "output": report.model_dump(mode="json"),

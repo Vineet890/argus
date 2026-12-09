@@ -1,3 +1,5 @@
+from packages.core.investigation import run_investigation, RiskReport
+from packages.core.severity import SeverityJudgment
 from datetime import datetime, timezone
 
 import pytest
@@ -7,6 +9,7 @@ from packages.core.events import MarketEvent
 from packages.core.investigation import run_investigation
 from packages.core.portfolio import Portfolio, Position
 
+FIXED = SeverityJudgment(drop_fraction=0.10, reason="test fixture", source="test:fixed")
 
 def make_inputs(headline: str):
     event = MarketEvent(
@@ -27,14 +30,14 @@ def make_inputs(headline: str):
 
 def test_apple_event_loss():
     event, portfolio = make_inputs("Apple faces sanctions")
-    report = run_investigation(event, portfolio)
+    report = run_investigation(event, portfolio,judgment=FIXED)
     assert report.affected_tickers == ["AAPL"]
     assert report.expected_loss == pytest.approx(200.0)
 
 
 def test_fed_event_hits_all_tickers():
     event, portfolio = make_inputs("Fed raises rates sharply")
-    report = run_investigation(event, portfolio)
+    report = run_investigation(event, portfolio,judgment=FIXED)
     assert report.affected_tickers == ["AAPL", "TSLA"]
     assert report.expected_loss == pytest.approx(250.0)
 
@@ -42,7 +45,7 @@ def test_fed_event_hits_all_tickers():
 def test_investigation_writes_verifiable_record():
     event, portfolio = make_inputs("Apple faces sanctions")
     log = AuditLog()
-    run_investigation(event, portfolio, log)
+    run_investigation(event, portfolio, log,judgment=FIXED)
     assert len(log.records) == 1
     assert log.verify() is True
 
@@ -50,6 +53,6 @@ def test_investigation_writes_verifiable_record():
 def test_replay_produces_identical_hash():
     event, portfolio = make_inputs("Apple faces sanctions")
     log_a, log_b = AuditLog(), AuditLog()
-    run_investigation(event, portfolio, log_a)
-    run_investigation(event, portfolio, log_b)
+    run_investigation(event, portfolio, log_a,judgment=FIXED)
+    run_investigation(event, portfolio, log_b,judgment=FIXED)
     assert log_a.records[0].record_hash == log_b.records[0].record_hash
