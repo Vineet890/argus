@@ -1,0 +1,23 @@
+[
+  {
+    "id": "case-001",
+    "headline": "Apple faces new supply chain sanctions",
+    "expected_tickers": ["AAPL"],
+    "expected_drop_range": [0.05, 0.30],
+    "expected_evidence_source": "AAPL-10K-2025"
+  },
+  {
+    "id": "case-002",
+    "headline": "Tesla improves logistics and cuts shipping costs",
+    "expected_tickers": ["TSLA"],
+    "expected_drop_range": [0.0, 0.10],
+    "expected_evidence_source": "TSLA-Q3-Earnings"
+  },
+  {
+    "id": "case-003",
+    "headline": "Federal Reserve raises interest rates by 50 basis points",
+    "expected_tickers": ["AAPL", "TSLA"],
+    "expected_drop_range": [0.05, 0.15],
+    "expected_evidence_source": "FED-Minutes-Oct"
+  }
+]

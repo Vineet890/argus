@@ -33,10 +33,12 @@ def build_knowledge_base() -> VectorStore:
 _GLOBAL_STORE: VectorStore | None = None
 
 
-def get_evidence(query: str, top_k: int = 2) -> list[str]:
+def search_evidence(query: str, top_k: int = 2) -> list[dict]:
     global _GLOBAL_STORE
     if _GLOBAL_STORE is None:
         _GLOBAL_STORE = build_knowledge_base()
-    
-    results = _GLOBAL_STORE.search(query, top_k=top_k)
-    return [r["text"] for r in results]
+    return _GLOBAL_STORE.search(query, top_k=top_k)
+
+
+def get_evidence(query: str, top_k: int = 2) -> list[str]:
+    return [r["text"] for r in search_evidence(query, top_k=top_k)]
