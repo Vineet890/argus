@@ -3,6 +3,9 @@ name = "argus"
 version = "0.1.0"
 description = "Agentic Risk & Surveillance Control Plane"
 requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.14.4",
+]
 
 [tool.ruff]
 line-length = 88
