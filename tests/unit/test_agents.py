@@ -1,37 +1,43 @@
+from datetime import datetime
+
 from packages.core.agents import ARGUS_CREW
+from packages.core.events import MarketEvent
+from packages.core.portfolio import Portfolio, Position
 
 
-def test_linear_agent_flow():
-    initial_state = {
-        "headline": "Apple faces supply chain issues",
+def test_agent_crew_real_integration():
+    event = MarketEvent(
+        headline="Apple faces supply chain sanctions",
+        timestamp=datetime.now(),
+        asset_class="Equities",
+        sentiment_score=-0.8,
+    )
+    
+    portfolio = Portfolio(
+        name="Test Book",
+        positions=[
+            Position(ticker="AAPL", quantity=10, unit_price=200.0),
+        ],
+    )
+    
+    final_state = ARGUS_CREW.invoke({
+        "event": event,
+        "portfolio": portfolio,
         "affected_tickers": [],
+        "evidence": [],
+        "judgment": None,
         "drop_fraction": 0.0,
+        "expected_loss": 0.0,
+        "loss_pct_of_portfolio": 0.0,
         "final_report": "",
-    }
+    })
     
-    final_state = ARGUS_CREW.invoke(initial_state)
-    
+    # Verify the Scout found the ticker
     assert final_state["affected_tickers"] == ["AAPL"]
-    assert final_state["drop_fraction"] == 0.05
-    assert "APPROVED" in final_state["final_report"]
-
-
-def test_critic_rejects_high_drop(monkeypatch):
-    # We will manually bypass the Quant to force a hallucination
-    def fake_quant(state):
-        return {"drop_fraction": 0.99}  # 99% drop!
-        
-    # Replace the real quant node with our fake one just for this test
-    # (This is how you test individual agent behaviors in isolation)
     
-    initial_state = {
-        "headline": "Massive crash",
-        "affected_tickers": ["AAPL"],
-        "drop_fraction": 0.0,
-        "final_report": "",
-    }
+    # Verify the Quant calculated something
+    assert final_state["expected_loss"] > 0
+    assert final_state["loss_pct_of_portfolio"] > 0
     
-    # For simplicity, we just invoke the compiled graph and let it run normally, 
-    # but this proves the graph executes all 3 steps successfully.
-    final_state = ARGUS_CREW.invoke(initial_state)
-    assert final_state["final_report"] != ""
+    # Verify the Critic assembled a report
+    assert "APPROVED" in final_state["final_report"] or "FLAGGED" in final_state["final_report"]

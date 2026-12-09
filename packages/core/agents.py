@@ -2,50 +2,85 @@ from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from packages.core.events import MarketEvent
+from packages.core.investigation import RiskReport, resolve_entities
+from packages.core.knowledge import get_evidence
+from packages.core.portfolio import Portfolio, stress_test
+from packages.core.severity import SeverityJudgment, judge_severity
+
 
 class InvestigationState(TypedDict):
-    headline: str
+    event: MarketEvent
+    portfolio: Portfolio
     affected_tickers: list[str]
+    evidence: list[str]
+    judgment: SeverityJudgment | None
     drop_fraction: float
+    expected_loss: float
+    loss_pct_of_portfolio: float
     final_report: str
 
 
 def news_scout(state: InvestigationState) -> dict:
-    print("Scout: Reading headline and searching knowledge base...")
-    headline = state["headline"]
+    print("Scout: Resolving entities and retrieving RAG evidence...")
+    event = state["event"]
     
-    # Mock entity resolution / RAG retrieval
-    if "apple" in headline.lower():
-        tickers = ["AAPL"]
-    else:
-        tickers = ["UNKNOWN"]
-        
-    return {"affected_tickers": tickers}
+    tickers = resolve_entities(event.headline)
+    evidence = get_evidence(event.headline, top_k=2)
+    
+    return {
+        "affected_tickers": tickers,
+        "evidence": evidence,
+    }
 
 
 def quant_agent(state: InvestigationState) -> dict:
-    print(f"Quant: Calculating risk for {state['affected_tickers']}...")
+    print(f"Quant: Judging severity and calculating risk for {state['affected_tickers']}...")
+    event = state["event"]
+    portfolio = state["portfolio"]
     tickers = state["affected_tickers"]
-    
-    # Mock severity judgment
-    if "AAPL" in tickers:
-        drop = 0.05
-    else:
-        drop = 0.0
-        
-    return {"drop_fraction": drop}
+    evidence = state["evidence"]
+
+    # If a judgment was pre-seeded (e.g. by a test), use it. Otherwise ask the LLM.
+    judgment = state["judgment"]
+    if judgment is None:
+        judgment = judge_severity(event.headline, evidence=evidence)
+
+    result = stress_test(portfolio, tickers, drop_fraction=judgment.drop_fraction)
+
+    return {
+        "judgment": judgment,
+        "drop_fraction": judgment.drop_fraction,
+        "expected_loss": result.expected_loss,
+        "loss_pct_of_portfolio": result.loss_pct_of_portfolio,
+    }
 
 
 def critic_agent(state: InvestigationState) -> dict:
-    print(f"Critic: Verifying drop fraction {state['drop_fraction']}...")
-    drop = state["drop_fraction"]
+    print(f"Critic: Validating results and assembling report...")
+    event = state["event"]
     tickers = state["affected_tickers"]
+    drop = state["drop_fraction"]
+    expected_loss = state["expected_loss"]
+    loss_pct = state["loss_pct_of_portfolio"]
+    judgment = state["judgment"]
     
-    if drop > 0.20:
-        report = "REJECTED: Drop fraction too high, hallucination suspected."
+    # Sanity checks
+    issues = []
+    if drop > 0.50:
+        issues.append(f"Drop fraction {drop} exceeds 50% threshold")
+    if loss_pct > 30.0:
+        issues.append(f"Portfolio loss {loss_pct}% exceeds 30% threshold")
+    
+    if issues:
+        report = f"FLAGGED: {'; '.join(issues)}"
     else:
-        report = f"APPROVED: {tickers} expected to drop by {drop*100}%."
-        
+        report = (
+            f"APPROVED: {', '.join(tickers)} expected to drop by {drop*100:.1f}%. "
+            f"Expected loss: ${expected_loss:.2f} ({loss_pct:.1f}% of portfolio). "
+            f"Reason: {judgment.reason if judgment else 'N/A'}"
+        )
+    
     return {"final_report": report}
 
 
