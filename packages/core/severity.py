@@ -8,10 +8,10 @@ FALLBACK_DROP = 0.10
 
 SYSTEM_PROMPT = (
     "You are a financial risk analyst. "
-    "You MUST base your judgment ONLY on the provided evidence. "
-    "If the evidence is empty, state that you lack context and use a default 10% drop. "
+    "Estimate the expected one-day percentage decline for the affected stocks based on the provided evidence. "
+    "If the evidence is empty or irrelevant, judge the headline on its own merits. "
     'Reply with JSON only, no prose, no markdown: '
-    '{"drop_fraction": 0.0-1.0, "reason": "short reason based on evidence"}'
+    '{"drop_fraction": 0.0-1.0, "reason": "short reason"}'
 )
 
 
@@ -48,8 +48,10 @@ def judge_severity(headline: str, evidence: list[str] | None = None) -> Severity
             drop_fraction=data["drop_fraction"],
             reason=data["reason"],
             source=f"llm:{DEFAULT_MODEL}",
+            evidence_relevant=bool(data.get("evidence_relevant", True)),
         )
     except (LLMError, ValueError, KeyError, ValidationError) as exc:
+        # FALLBACK: return default judgment, don't reference 'data'
         return SeverityJudgment(
             drop_fraction=FALLBACK_DROP,
             reason=f"model judgment unavailable: {type(exc).__name__}",

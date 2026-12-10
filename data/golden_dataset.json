@@ -19,5 +19,12 @@
     "expected_tickers": ["AAPL", "TSLA"],
     "expected_drop_range": [0.05, 0.15],
     "expected_evidence_source": "FED-Minutes-Oct"
+  },
+    {
+    "id": "case-004",
+    "headline": "Apple releases a new red iPhone color",
+    "expected_tickers": ["AAPL"],
+    "expected_drop_range": [0.0, 0.05],
+    "expected_evidence_source": "AAPL-10K-2025"
   }
 ]

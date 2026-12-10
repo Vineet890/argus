@@ -72,10 +72,11 @@ def run_investigation(
                     "event": event.model_dump(mode="json"),
                     "portfolio": portfolio.model_dump(mode="json"),
                 },
-                "assumptions": {
-                    "drop_fraction": judgment.drop_fraction if judgment else 0.0,
-                    "severity_source": judgment.source if judgment else "unknown",
-                    "severity_reason": judgment.reason if judgment else "",
+                                "assumptions": {
+                    "drop_fraction": judgment.drop_fraction,
+                    "severity_source": judgment.source,
+                    "severity_reason": judgment.reason,
+                    "evidence_relevant": judgment.evidence_relevant,
                     "resolver": "mock-keyword-v1",
                     "rag_evidence_count": len(final_state["evidence"]),
                 },

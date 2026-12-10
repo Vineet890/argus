@@ -1,5 +1,6 @@
 {
-  "0dded78a6ac22acd2aded961d1e2d3259dee8271b02af8652bfd651cace8245a": "{\"drop_fraction\": 0.0, \"reason\": \"Tesla's logistics improvements and shipping cost cuts have increased profit margins by 4%, indicating no revenue drop.\"}",
-  "90b48c7739fa1dc82de8e27d697eab99bbe688076cb94384d5448b38053f212e": "{\"drop_fraction\":0.07,\"reason\":\"Fed 50\u2011bp hike historically compresses high\u2011growth tech valuations 5\u201310%; Tesla\u2019s 4% margin gain partially offsets but still likely ~7% drop\"}",
-  "efe7898b810de81e09d48081dfa91ab4a8f9b57fe1d2d4b734a0accb9c948a43": "{\"drop_fraction\":0.20,\"reason\":\"Projected revenue drop 15-25% due to sanctions\"}"
+  "47fb72114e4f6fc5cae4a4cbedd5d537fe2e929af8febb6b58eec59073457d86": "{\"drop_fraction\": 0.04, \"reason\": \"Fed hike usually compresses high\u2011growth tech by 5\u201110%, but Tesla\u2019s margin boost offsets part of the pressure, leading to an estimated ~4% one\u2011day decline.\"}",
+  "863b404f77308bf8e726b15d2f0f1e1c054aec726914d321476cf073bdf06b34": "{\"drop_fraction\": 0.0, \"reason\": \"Positive logistics improvement and higher profit margins should lift the stock, not cause a decline\"}",
+  "8e6f1970857650d47dd8fa2953b30434aadf1d8b98761fe4114848339576825c": "{\"drop_fraction\": 0.02, \"reason\": \"Headline is neutral/positive, but evidence highlights significant supply\u2011chain risk that could trigger a modest one\u2011day sell\u2011off.\"}",
+  "d19fbb14b1e0baa25e435e8fb1b7fef7e680f41b45c61392274889ea0a9b25e2": "{\"drop_fraction\": 0.03, \"reason\": \"Sanctions threaten key suppliers, likely triggering a ~3% one\u2011day sell\u2011off for Apple\"}"
 }
