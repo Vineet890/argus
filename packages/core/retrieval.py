@@ -1,4 +1,4 @@
-from packages.core.embeddings import cosine_similarity, embed
+from packages.core.embeddings import cosine_similarity, embed, embed_query
 
 
 class VectorStore:
@@ -14,7 +14,7 @@ class VectorStore:
         })
 
     def search(self, query: str, top_k: int = 3) -> list[dict]:
-        query_vector = embed(query)
+        query_vector = embed_query(query)
         
         scored = []
         for chunk in self.chunks:

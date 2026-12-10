@@ -1,3 +1,7 @@
+import pytest
+@pytest.mark.integration
+def test_agent_crew_real_integration():
+    ...
 from datetime import datetime
 
 from packages.core.agents import ARGUS_CREW

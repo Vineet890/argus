@@ -27,3 +27,6 @@ dev = [
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+markers = [
+    "integration: slow tests that call real external services",
+]

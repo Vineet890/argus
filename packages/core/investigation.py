@@ -76,7 +76,6 @@ def run_investigation(
                     "drop_fraction": judgment.drop_fraction,
                     "severity_source": judgment.source,
                     "severity_reason": judgment.reason,
-                    "evidence_relevant": judgment.evidence_relevant,
                     "resolver": "mock-keyword-v1",
                     "rag_evidence_count": len(final_state["evidence"]),
                 },
