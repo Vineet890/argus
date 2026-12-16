@@ -1,3 +1,5 @@
+"""DEPRECATED: in-memory prototype. Superseded by packages/db/search.py.
+Retained only until evals.py is re-baselined against the real corpus."""
 from packages.core.retrieval import VectorStore
 
 
