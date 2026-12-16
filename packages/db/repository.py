@@ -120,3 +120,13 @@ def stats() -> dict:
         return {"documents": documents, "chunks": chunks, "models": models}
     finally:
         conn.close()
+
+def delete_document(source_id: str) -> bool:
+    conn = get_connection()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM documents WHERE source_id = %s", (source_id,))
+                return cur.rowcount > 0
+    finally:
+        conn.close()
