@@ -1,0 +1,15 @@
+# Item 1A. Risk Factors
+
+The Company's business, financial condition and operating results may be affected by a number of factors, including those described below.
+
+## Global Supply Chain Concentration
+
+A significant majority of the Company's manufacturing is performed by outsourcing partners located primarily in Asia. Disruptions in foreign trade, export restrictions, sanctions or embargoes affecting these partners could materially adversely affect the Company's ability to manufacture and deliver products. Historical scenario analysis suggests revenue declines in the range of fifteen to twenty-five percent under severe disruption.
+
+## Component Availability
+
+The Company uses certain custom components that are available from a limited number of suppliers. Shortages of these components, or the inability to obtain them at commercially reasonable prices, could delay product launches and reduce gross margin.
+
+## Competitive Pressure
+
+The markets for the Company's products are highly competitive and characterized by aggressive price competition, rapid technological change and frequent introduction of new products. Competitors with greater scale may sustain pricing pressure that compresses the Company's margins.
