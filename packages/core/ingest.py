@@ -42,3 +42,46 @@ if __name__ == "__main__":
     )
     print(result)
     print(stats())
+
+def ingest_text(
+    source_id: str,
+    title: str,
+    source_type: str,
+    raw_text: str,
+    url: str | None = None,
+    published_at=None,
+    metadata: dict | None = None,
+) -> dict:
+    document_id, changed = upsert_document(
+        source_id=source_id,
+        title=title,
+        source_type=source_type,
+        raw_text=raw_text,
+        url=url,
+        published_at=published_at,
+        metadata=metadata,
+    )
+
+    if not changed:
+        return {"document_id": document_id, "status": "unchanged", "chunks_written": 0}
+
+    chunks = chunk_document(raw_text)
+    vectors = embed_documents([chunk.text for chunk in chunks])
+    written = replace_chunks(document_id, chunks, vectors, MODEL_NAME)
+    return {"document_id": document_id, "status": "ingested", "chunks_written": written}
+
+
+def ingest_file(
+    path: Path,
+    source_id: str,
+    title: str,
+    source_type: str,
+    metadata: dict | None = None,
+) -> dict:
+    return ingest_text(
+        source_id=source_id,
+        title=title,
+        source_type=source_type,
+        raw_text=path.read_text(encoding="utf-8"),
+        metadata=metadata,
+    )

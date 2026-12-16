@@ -1,25 +1,29 @@
 from packages.core.embeddings import embed_query
 from packages.db.connection import get_connection
 
+EXCLUDED_SOURCE_TYPES = ["fixture", "test"]
+
 VECTOR_SQL = """
     SELECT c.id, c.content, c.section, c.document_id, c.content_hash,
-           d.source_id, d.title,
+           d.source_id, d.title, d.metadata,
            1 - (c.embedding <=> %(query)s::vector) AS score
     FROM chunks c
     JOIN documents d ON d.id = c.document_id
     WHERE (%(ticker)s::text IS NULL OR d.metadata->>'ticker' = %(ticker)s)
+      AND NOT (d.source_type = ANY(%(excluded)s))
     ORDER BY c.embedding <=> %(query)s::vector
     LIMIT %(limit)s
 """
 
 LEXICAL_SQL = """
     SELECT c.id, c.content, c.section, c.document_id, c.content_hash,
-           d.source_id, d.title,
+           d.source_id, d.title, d.metadata,
            ts_rank(c.content_tsv, websearch_to_tsquery('english', %(q)s)) AS score
     FROM chunks c
     JOIN documents d ON d.id = c.document_id
     WHERE c.content_tsv @@ websearch_to_tsquery('english', %(q)s)
       AND (%(ticker)s::text IS NULL OR d.metadata->>'ticker' = %(ticker)s)
+      AND NOT (d.source_type = ANY(%(excluded)s))
     ORDER BY score DESC
     LIMIT %(limit)s
 """
@@ -32,7 +36,15 @@ def vector_search(
     conn = get_connection()
     try:
         with conn.cursor() as cur:
-            cur.execute(VECTOR_SQL, {"query": vector, "ticker": ticker, "limit": limit})
+            cur.execute(
+                VECTOR_SQL,
+                {
+                    "query": vector,
+                    "ticker": ticker,
+                    "limit": limit,
+                    "excluded": EXCLUDED_SOURCE_TYPES,
+                },
+            )
             columns = [desc.name for desc in cur.description]
             return [dict(zip(columns, row)) for row in cur.fetchall()]
     finally:
@@ -45,7 +57,15 @@ def lexical_search(
     conn = get_connection()
     try:
         with conn.cursor() as cur:
-            cur.execute(LEXICAL_SQL, {"q": query, "ticker": ticker, "limit": limit})
+            cur.execute(
+                LEXICAL_SQL,
+                {
+                    "q": query,
+                    "ticker": ticker,
+                    "limit": limit,
+                    "excluded": EXCLUDED_SOURCE_TYPES,
+                },
+            )
             columns = [desc.name for desc in cur.description]
             return [dict(zip(columns, row)) for row in cur.fetchall()]
     finally:
@@ -67,7 +87,7 @@ def fuse_rrf(
             scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (k + rank)
             payload[chunk_id] = hit
 
-        ordered = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+    ordered = sorted(scores.items(), key=lambda item: item[1], reverse=True)
 
     seen: set = set()
     results: list[dict] = []
@@ -98,4 +118,4 @@ if __name__ == "__main__":
     for probe in ["trade embargoes disrupt logistics", "embargoes", "gross margin"]:
         print(f"\n=== {probe!r} ===")
         for hit in hybrid_search(probe, top_k=2):
-            print(f"[{hit['rrf_score']:.4f}] {hit['section']}: {hit['content'][:90]}...")
+            print(f"[{hit['rrf_score']:.4f}] {hit['title'][:40]} / {hit['section']}: {hit['content'][:80]}...")

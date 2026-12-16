@@ -16,7 +16,7 @@ def get_model() -> SentenceTransformer:
 
 
 def token_length(text: str) -> int:
-    return len(get_model().tokenizer.encode(text, add_special_tokens=False))
+    return len(get_model().tokenizer.encode(text, add_special_tokens=False, verbose=False))
 
 
 def embed_documents(texts: list[str]) -> list[list[float]]:
