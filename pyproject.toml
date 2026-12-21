@@ -31,6 +31,8 @@ select = ["F", "E4", "E7", "E9", "BLE001", "B017"]
 
 [dependency-groups]
 dev = [
+    "pillow>=13.0.0",
+    "playwright>=1.66.1",
     "pytest>=9.2.0",
 ]
 
