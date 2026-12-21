@@ -13,13 +13,14 @@ import random
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 from dotenv import load_dotenv
 
-from packages.core.config import get_settings
+from packages.core.config import CASSETTE_PATH, get_settings
 from packages.core.logging_utils import get_logger, log_event, sanitize_log_text
 from packages.core.metrics import METRICS
 from packages.core.net_security import (
@@ -51,6 +52,24 @@ class RateLimitError(LLMError):
     """Raised when local per-provider rate limit is exhausted."""
 
 
+class _ProviderSkipped(LLMError):
+    """Internal: provider lacks required configuration; skip without failing."""
+
+    def __init__(self, provider: str, reason: str) -> None:
+        super().__init__(f"Provider {provider!r} skipped: {reason}")
+        self.provider = provider
+        self.reason = reason
+
+
+class _ProviderAttemptError(LLMError):
+    """Internal: a single provider attempt failed; carries a safe trigger tag."""
+
+    def __init__(self, provider: str, trigger: str, message: str) -> None:
+        super().__init__(message)
+        self.provider = provider
+        self.trigger = trigger
+
+
 @dataclass
 class LLMResponse:
     text: str
@@ -63,6 +82,7 @@ class LLMResponse:
     fallback_used: bool = False
     fallback_reason: str | None = None
     cassette_hit: bool = False
+    chain_path: tuple[str, ...] = ()
 
 
 class _CircuitBreaker:
@@ -142,12 +162,87 @@ def reset_gateway_state() -> None:
         _LIMITERS.clear()
 
 
+# --- Provider-chain audit hooks -------------------------------------------
+# The gateway itself has no AuditLog handle; services register a hook that
+# appends entries to the tamper-evident hash chain. Entries never contain
+# API keys, credentialed URLs, or headers — provider/model/trigger only.
+
+_AUDIT_HOOKS: list[Callable[[dict[str, Any]], None]] = []
+
+
+def register_llm_audit_hook(fn: Callable[[dict[str, Any]], None]) -> None:
+    with _STATE_LOCK:
+        if fn not in _AUDIT_HOOKS:
+            _AUDIT_HOOKS.append(fn)
+
+
+_AUDIT_SINK_ERRORS: tuple[type[BaseException], ...] = (
+    ValueError,
+    TypeError,
+    KeyError,
+    RuntimeError,
+    OSError,
+)
+
+
+def _emit_audit(entry: dict[str, Any]) -> None:
+    with _STATE_LOCK:
+        hooks = list(_AUDIT_HOOKS)
+    for fn in hooks:
+        try:
+            fn(entry)
+        except _AUDIT_SINK_ERRORS:
+            # Audit sinks must never break the LLM path.
+            pass
+
+
+OPENROUTER_ALLOWED_HOSTS = frozenset({"openrouter.ai"})
+
+
+def _openai_compat_config(
+    provider: str,
+    *,
+    url_env: str,
+    key_env: str,
+    hosts_env: str,
+    default_hosts: frozenset[str],
+) -> tuple[str, str, frozenset[str]]:
+    url = (os.getenv(url_env) or "").strip()
+    api_key = os.getenv(key_env)
+    hosts_raw = os.getenv(hosts_env)
+    allowed_hosts = (
+        frozenset(h.strip().lower() for h in hosts_raw.split(",") if h.strip())
+        if hosts_raw
+        else default_hosts
+    )
+    if not api_key or not url or not allowed_hosts:
+        raise _ProviderSkipped(
+            provider,
+            f"requires {key_env}, {url_env}, and {hosts_env} (or a safe default host)",
+        )
+    try:
+        validate_outbound_url(url, allowed_hosts, check_dns=False)
+    except UnsafeURLError as exc:
+        raise _ProviderAttemptError(
+            provider, "policy_blocked", f"{provider} URL rejected: {exc}"
+        ) from exc
+    return url, api_key, allowed_hosts
+
+
 def _provider_config(provider: str) -> tuple[str, str, frozenset[str]]:
     if provider == "groq":
         api_key = os.getenv("GROQ_API_KEY")
         if not api_key:
-            raise LLMError("GROQ_API_KEY is missing. Add it to your .env file.")
+            raise _ProviderSkipped(provider, "GROQ_API_KEY is not set")
         return GROQ_URL, api_key, GROQ_ALLOWED_HOSTS
+    if provider == "openrouter":
+        return _openai_compat_config(
+            provider,
+            url_env="LLM_PROVIDER_OPENROUTER_URL",
+            key_env="LLM_PROVIDER_OPENROUTER_API_KEY",
+            hosts_env="LLM_PROVIDER_OPENROUTER_ALLOWED_HOSTS",
+            default_hosts=OPENROUTER_ALLOWED_HOSTS,
+        )
     if provider == "fallback_openai_compat":
         cfg = get_settings()
         api_key = os.getenv("LLM_FALLBACK_API_KEY")
@@ -162,16 +257,69 @@ def _provider_config(provider: str) -> tuple[str, str, frozenset[str]]:
             if h.strip()
         )
         if not api_key or not url or not allowed_hosts:
-            raise LLMError(
-                "Fallback provider requires LLM_FALLBACK_API_KEY, LLM_FALLBACK_URL, "
-                "and explicit LLM_FALLBACK_ALLOWED_HOSTS."
+            raise _ProviderSkipped(
+                provider,
+                "fallback provider requires LLM_FALLBACK_API_KEY, "
+                "LLM_FALLBACK_URL, and LLM_FALLBACK_ALLOWED_HOSTS",
             )
         try:
             validate_outbound_url(url, allowed_hosts, check_dns=False)
         except UnsafeURLError as exc:
-            raise LLMError(f"Fallback provider URL rejected: {exc}") from exc
+            raise _ProviderAttemptError(
+                provider, "policy_blocked", f"Fallback provider URL rejected: {exc}"
+            ) from exc
         return url, api_key, allowed_hosts
     raise LLMError(f"Unsupported LLM provider: {provider}")
+
+
+def _provider_model(provider: str, cfg: Any, explicit_model: str | None) -> str:
+    if provider == "openrouter":
+        return (
+            os.getenv("LLM_PROVIDER_OPENROUTER_MODEL", "").strip()
+            or explicit_model
+            or cfg.llm_primary_model
+        )
+    return explicit_model or cfg.llm_primary_model
+
+
+def _provider_limits(provider: str, cfg: Any) -> tuple[float, int]:
+    overrides = cfg.llm_provider_overrides.get(provider, {})
+    return (
+        float(overrides.get("timeout_seconds", cfg.llm_timeout_seconds)),
+        int(overrides.get("max_retries", cfg.llm_max_retries)),
+    )
+
+
+def _cassette_lookup(
+    *,
+    prompt: str,
+    system: str,
+    model: str,
+    temperature: float,
+    prompt_version: str,
+) -> tuple[str, dict[str, Any]]:
+    """Replay-only cassette lookup; raises _ProviderAttemptError on miss."""
+    from packages.core import cassette as _cassette  # lazy: avoids import cycle
+
+    if not CASSETTE_PATH.exists():
+        raise _ProviderAttemptError("cassette", "cassette_miss", "cassette file missing")
+    try:
+        store = json.loads(CASSETTE_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise _ProviderAttemptError(
+            "cassette", "cassette_miss", f"cassette unreadable: {type(exc).__name__}"
+        ) from exc
+    key = _cassette.cassette_key_for(
+        prompt=prompt,
+        system=system,
+        model=model,
+        temperature=temperature,
+        provider="groq",
+        prompt_version=prompt_version,
+    )
+    if key in store:
+        return str(store[key]), {}
+    raise _ProviderAttemptError("cassette", "cassette_miss", "cassette miss")
 
 
 def _post_with_retries(
@@ -191,8 +339,18 @@ def _post_with_retries(
     breaker = _get_breaker(provider)
     limiter = _get_limiter(provider)
 
-    breaker.check()
-    limiter.acquire()
+    try:
+        breaker.check()
+    except CircuitOpenError as exc:
+        raise _ProviderAttemptError(
+            provider, "circuit_open", f"{provider} circuit breaker open"
+        ) from exc
+    try:
+        limiter.acquire()
+    except RateLimitError as exc:
+        raise _ProviderAttemptError(
+            provider, "rate_limited", f"{provider} local rate limit exhausted"
+        ) from exc
 
     messages: list[dict[str, str]] = []
     if system:
@@ -230,22 +388,45 @@ def _post_with_retries(
         except UnsafeURLError as exc:
             # Never retry SSRF/allowlist/redirect violations and never forward credentials.
             breaker.record_failure()
-            raise LLMError(f"{provider} request blocked by outbound policy: {exc}") from exc
+            raise _ProviderAttemptError(
+                provider, "policy_blocked", f"{provider} request blocked by outbound policy"
+            ) from exc
         except ValueError as exc:
             breaker.record_failure()
-            raise LLMError(f"{provider} response rejected: {exc}") from exc
-        except (httpx.TimeoutException, httpx.ConnectError, httpx.ReadError, OSError) as exc:
+            raise _ProviderAttemptError(
+                provider, "response_invalid", f"{provider} response rejected"
+            ) from exc
+        except httpx.TimeoutException as exc:
             last_error = exc
             if attempt < max_retries:
                 backoff = (0.25 * (2**attempt)) + random.uniform(0.0, 0.1)
                 time.sleep(backoff)
                 continue
             breaker.record_failure()
-            raise LLMError(
-                f"{provider} request failed after {attempt + 1} attempts: {type(exc).__name__}"
+            raise _ProviderAttemptError(
+                provider, "timeout",
+                f"{provider} request timed out after {attempt + 1} attempts",
+            ) from exc
+        except (httpx.ConnectError, httpx.ReadError, OSError) as exc:
+            last_error = exc
+            if attempt < max_retries:
+                backoff = (0.25 * (2**attempt)) + random.uniform(0.0, 0.1)
+                time.sleep(backoff)
+                continue
+            breaker.record_failure()
+            raise _ProviderAttemptError(
+                provider, "transport",
+                f"{provider} request failed after {attempt + 1} attempts: {type(exc).__name__}",
             ) from exc
 
-        if status_code in {429, 500, 502, 503, 504}:
+        if status_code == 429:
+            # Provider-side rate limit: advance the chain immediately, zero retries.
+            breaker.record_failure()
+            raise _ProviderAttemptError(
+                provider, "http_429", f"{provider} returned 429 (rate limited)"
+            )
+
+        if status_code in {500, 502, 503, 504}:
             last_error = LLMError(
                 f"{provider} returned transient status {status_code}"
             )
@@ -254,23 +435,26 @@ def _post_with_retries(
                 time.sleep(backoff)
                 continue
             breaker.record_failure()
-            raise LLMError(
-                f"{provider} returned {status_code} after retries"
+            raise _ProviderAttemptError(
+                provider, "http_transient",
+                f"{provider} returned {status_code} after retries",
             )
 
         if status_code != 200:
             # Non-retryable client error (e.g., 400/401/403).
             breaker.record_failure()
             err_text = raw_bytes.decode("utf-8", errors="replace")
-            raise LLMError(
+            raise _ProviderAttemptError(
+                provider, "http_status",
                 f"{provider} returned {status_code}: "
-                f"{sanitize_log_text(err_text, max_length=160)}"
+                f"{sanitize_log_text(err_text, max_length=160)}",
             )
 
         if len(raw_bytes) > max_response_bytes:
             breaker.record_failure()
-            raise LLMError(
-                f"{provider} response exceeded {max_response_bytes} byte limit"
+            raise _ProviderAttemptError(
+                provider, "response_too_large",
+                f"{provider} response exceeded {max_response_bytes} byte limit",
             )
 
         try:
@@ -281,13 +465,18 @@ def _post_with_retries(
             usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             breaker.record_failure()
-            raise LLMError(f"{provider} returned malformed response envelope") from exc
+            raise _ProviderAttemptError(
+                provider, "schema_invalid",
+                f"{provider} returned malformed response envelope",
+            ) from exc
 
         breaker.record_success()
         return text, usage
 
     breaker.record_failure()
-    raise LLMError(f"{provider} exhausted retries: {last_error}")
+    raise _ProviderAttemptError(
+        provider, "exhausted", f"{provider} exhausted retries: {last_error}"
+    )
 
 
 def complete_response(
@@ -301,101 +490,169 @@ def complete_response(
     response_format: dict[str, Any] | None = None,
     transport: Any | None = None,
 ) -> LLMResponse:
-    """Call primary provider, optionally routing to an explicitly configured fallback."""
+    """Walk the configured provider chain with deterministic failover.
+
+    Providers are tried in the exact order given by ``llm_provider_chain``.
+    A provider switch is NOT a fallback: ``fallback_used`` stays False and
+    eval ``fallback_rate`` semantics are unchanged. If every provider fails
+    (or the monotonic chain budget is exceeded) an LLMError is raised, which
+    callers already treat as the deterministic abstain path.
+    """
     cfg = get_settings()
     if len(prompt) + len(system) > cfg.llm_max_prompt_chars:
         raise LLMError(
             f"Prompt size exceeds gateway limit ({cfg.llm_max_prompt_chars} chars)"
         )
 
-    primary_provider = cfg.llm_primary_provider
-    primary_model = model or cfg.llm_primary_model
+    chain = list(cfg.llm_provider_chain)
+    deadline = time.monotonic() + cfg.llm_chain_budget_seconds
     started = time.perf_counter()
+    attempted: list[str] = []
+    last_exc: Exception | None = None
+    idx = 0
 
-    try:
-        text, usage = _post_with_retries(
-            provider=primary_provider,
-            model=primary_model,
-            prompt=prompt,
-            system=system,
-            temperature=temperature,
-            timeout_seconds=cfg.llm_timeout_seconds,
-            max_retries=cfg.llm_max_retries,
-            max_response_bytes=cfg.llm_max_response_bytes,
-            response_format=response_format,
-            transport=transport,
-        )
+    while idx < len(chain):
+        provider = chain[idx]
+        if time.monotonic() >= deadline:
+            _emit_audit(
+                {
+                    "event_type": "llm.chain_budget_exceeded",
+                    "budget_seconds": cfg.llm_chain_budget_seconds,
+                    "attempted": list(attempted),
+                }
+            )
+            METRICS.inc("llm.requests.error")
+            raise LLMError("LLM provider chain budget exceeded")
+
+        prov_model = _provider_model(provider, cfg, model)
+        timeout_s, max_retries = _provider_limits(provider, cfg)
+        attempt_started = time.perf_counter()
+
+        try:
+            if provider == "cassette":
+                text, usage = _cassette_lookup(
+                    prompt=prompt,
+                    system=system,
+                    model=prov_model,
+                    temperature=temperature,
+                    prompt_version=prompt_version,
+                )
+                cassette_hit = True
+            else:
+                text, usage = _post_with_retries(
+                    provider=provider,
+                    model=prov_model,
+                    prompt=prompt,
+                    system=system,
+                    temperature=temperature,
+                    timeout_seconds=timeout_s,
+                    max_retries=max_retries,
+                    max_response_bytes=cfg.llm_max_response_bytes,
+                    response_format=response_format,
+                    transport=transport,
+                )
+                cassette_hit = False
+        except _ProviderSkipped as skip:
+            _emit_audit(
+                {
+                    "event_type": "llm.provider_skipped",
+                    "provider": provider,
+                    "reason": skip.reason,
+                }
+            )
+            METRICS.inc(f"llm.provider.{provider}.skipped")
+            idx += 1
+            continue
+        except _ProviderAttemptError as exc:
+            attempted.append(provider)
+            last_exc = exc
+            attempt_ms = round((time.perf_counter() - attempt_started) * 1000, 2)
+            _emit_audit(
+                {
+                    "event_type": "llm.provider_attempt",
+                    "provider": provider,
+                    "model": prov_model,
+                    "chain_index": idx,
+                    "success": False,
+                    "trigger": exc.trigger,
+                    "latency_ms": attempt_ms,
+                }
+            )
+            METRICS.inc(f"llm.provider.{provider}.error")
+            if idx + 1 < len(chain):
+                _emit_audit(
+                    {
+                        "event_type": "llm.provider_switch",
+                        "from_provider": provider,
+                        "to_provider": chain[idx + 1],
+                        "trigger": exc.trigger,
+                        "chain_index": idx + 1,
+                    }
+                )
+                METRICS.inc("llm.provider_switch.count")
+            idx += 1
+            continue
+
+        attempted.append(provider)
         latency_ms = round((time.perf_counter() - started) * 1000, 2)
+        attempt_ms = round((time.perf_counter() - attempt_started) * 1000, 2)
+        _emit_audit(
+            {
+                "event_type": "llm.provider_attempt",
+                "provider": provider,
+                "model": prov_model,
+                "chain_index": idx,
+                "success": True,
+                "trigger": None,
+                "latency_ms": attempt_ms,
+                "cassette_hit": cassette_hit,
+            }
+        )
+        METRICS.inc(f"llm.provider.{provider}.ok")
         METRICS.inc("llm.requests.ok")
         METRICS.observe_ms("llm.latency_ms", latency_ms)
         log_event(
             logger,
             "llm.complete.ok",
-            provider=primary_provider,
-            model=primary_model,
+            provider=provider,
+            model=prov_model,
             prompt_version=prompt_version,
             latency_ms=latency_ms,
+            chain_path=">".join(attempted),
             fallback_used=False,
         )
         return LLMResponse(
             text=text,
-            provider=primary_provider,
-            model=primary_model,
+            provider=provider,
+            model=prov_model,
             prompt_version=prompt_version,
             schema_version=schema_version,
             latency_ms=latency_ms,
             usage=usage,
             fallback_used=False,
+            cassette_hit=cassette_hit,
+            chain_path=tuple(attempted),
         )
-    except LLMError as primary_exc:
-        METRICS.inc("llm.requests.error")
-        if not cfg.llm_fallback_provider or not cfg.llm_fallback_model:
-            log_event(
-                logger,
-                "llm.complete.failed",
-                provider=primary_provider,
-                model=primary_model,
-                error=type(primary_exc).__name__,
-            )
-            raise
 
-        fb_provider = cfg.llm_fallback_provider
-        fb_model = cfg.llm_fallback_model
-        fb_reason = f"primary:{primary_provider}:{type(primary_exc).__name__}"
-        text, usage = _post_with_retries(
-            provider=fb_provider,
-            model=fb_model,
-            prompt=prompt,
-            system=system,
-            temperature=temperature,
-            timeout_seconds=cfg.llm_timeout_seconds,
-            max_retries=cfg.llm_max_retries,
-            max_response_bytes=cfg.llm_max_response_bytes,
-            response_format=response_format,
-            transport=transport,
-        )
-        latency_ms = round((time.perf_counter() - started) * 1000, 2)
-        METRICS.inc("llm.requests.fallback")
-        METRICS.observe_ms("llm.latency_ms", latency_ms)
-        log_event(
-            logger,
-            "llm.complete.fallback",
-            provider=fb_provider,
-            model=fb_model,
-            fallback_reason=fb_reason,
-            latency_ms=latency_ms,
-        )
-        return LLMResponse(
-            text=text,
-            provider=fb_provider,
-            model=fb_model,
-            prompt_version=prompt_version,
-            schema_version=schema_version,
-            latency_ms=latency_ms,
-            usage=usage,
-            fallback_used=True,
-            fallback_reason=fb_reason,
-        )
+    METRICS.inc("llm.requests.error")
+    _emit_audit(
+        {
+            "event_type": "llm.complete.failed",
+            "chain": list(chain),
+            "attempted": list(attempted),
+            "error": type(last_exc).__name__ if last_exc else "no_attempts",
+        }
+    )
+    log_event(
+        logger,
+        "llm.complete.failed",
+        chain=">".join(chain),
+        attempted=">".join(attempted),
+        error=type(last_exc).__name__ if last_exc else "no_attempts",
+    )
+    if isinstance(last_exc, LLMError):
+        raise last_exc
+    raise LLMError("All configured LLM providers failed")
 
 
 def complete(

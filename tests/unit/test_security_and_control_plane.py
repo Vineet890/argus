@@ -239,7 +239,7 @@ def test_llm_gateway_retries_circuit_breaker_and_no_retry_on_401(monkeypatch):
     def transient_handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
         if calls["n"] == 1:
-            return httpx.Response(429, text="rate limited")
+            return httpx.Response(503, text="transient")
         return httpx.Response(
             200,
             json={"choices": [{"message": {"content": '{"drop_fraction":0.1,"reason":"ok"}'}}]},

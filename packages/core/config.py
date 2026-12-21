@@ -6,7 +6,7 @@ import ipaddress
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -85,6 +85,11 @@ class Settings(BaseModel):
     llm_circuit_failures: int = Field(default=3, ge=1, le=20)
     llm_circuit_cooldown_seconds: float = Field(default=30.0, gt=0.1, le=600.0)
     llm_rate_limit_per_min: int = Field(default=30, ge=1, le=300)
+    llm_provider_chain: list[str] = Field(
+        default_factory=lambda: ["cassette", "groq", "openrouter"]
+    )
+    llm_chain_budget_seconds: float = Field(default=60.0, ge=5.0, le=300.0)
+    llm_provider_overrides: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
     price_max_age_seconds: int = Field(default=86400, ge=60, le=7 * 86400)
     fx_max_age_seconds: int = Field(default=86400, ge=60, le=7 * 86400)
@@ -135,6 +140,20 @@ class Settings(BaseModel):
                     )
             except UnsafeURLError as exc:
                 raise ValueError(f"Unsafe llm_fallback_url: {exc}") from exc
+        known_providers = {"cassette", "groq", "openrouter", "fallback_openai_compat"}
+        if not self.llm_provider_chain:
+            raise ValueError("llm_provider_chain must not be empty")
+        for name in self.llm_provider_chain:
+            if name not in known_providers:
+                raise ValueError(f"Unknown LLM provider in chain: {name!r}")
+        cassette_only = (
+            os.getenv("ARGUS_EVAL_MODE", "").strip().lower() == "cassette"
+            or os.getenv("ARGUS_ENV", "").strip().lower() == "test"
+        )
+        if cassette_only and self.llm_provider_chain != ["cassette"]:
+            raise ValueError(
+                "Cassette eval/test mode requires LLM_PROVIDER_CHAIN=cassette"
+            )
         return self
 
 
@@ -150,6 +169,23 @@ def load_settings() -> Settings:
     fallback_model = os.getenv("LLM_FALLBACK_MODEL", "").strip() or None
     fallback_url = os.getenv("LLM_FALLBACK_URL", "").strip() or None
     fallback_hosts = _split_csv(os.getenv("LLM_FALLBACK_ALLOWED_HOSTS"))
+    chain = [
+        item.strip().lower()
+        for item in os.getenv(
+            "LLM_PROVIDER_CHAIN", "cassette,groq,openrouter"
+        ).split(",")
+        if item.strip()
+    ]
+    provider_overrides: dict[str, dict[str, Any]] = {}
+    for key, raw in os.environ.items():
+        if not key.startswith("LLM_PROVIDER_"):
+            continue
+        if key.endswith("_TIMEOUT_SECONDS"):
+            name = key[len("LLM_PROVIDER_") : -len("_TIMEOUT_SECONDS")].lower()
+            provider_overrides.setdefault(name, {})["timeout_seconds"] = float(raw)
+        elif key.endswith("_MAX_RETRIES"):
+            name = key[len("LLM_PROVIDER_") : -len("_MAX_RETRIES")].lower()
+            provider_overrides.setdefault(name, {})["max_retries"] = int(raw)
     return Settings(
         env=env_name,  # type: ignore[arg-type]
         host=os.getenv("ARGUS_HOST", "127.0.0.1").strip(),
@@ -197,6 +233,11 @@ def load_settings() -> Settings:
             os.getenv("LLM_CIRCUIT_COOLDOWN_SECONDS", "30.0")
         ),
         llm_rate_limit_per_min=int(os.getenv("LLM_RATE_LIMIT_PER_MIN", "30")),
+        llm_provider_chain=chain,
+        llm_chain_budget_seconds=float(
+            os.getenv("LLM_CHAIN_BUDGET_SECONDS", "60.0")
+        ),
+        llm_provider_overrides=provider_overrides,
         price_max_age_seconds=int(os.getenv("ARGUS_PRICE_MAX_AGE_SECONDS", "86400")),
         fx_max_age_seconds=int(os.getenv("ARGUS_FX_MAX_AGE_SECONDS", "86400")),
         max_graph_steps=int(os.getenv("ARGUS_MAX_GRAPH_STEPS", "6")),

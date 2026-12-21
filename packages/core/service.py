@@ -84,6 +84,36 @@ class InvestigationService:
         self._signing_secret = signing_secret or os.getenv("ARGUS_AUDIT_SIGNING_KEY") or None
         self._checkpoints: list[AuditCheckpoint] = []
         self.jobs = JobManager(store=self.store, max_workers=1)
+        from packages.core.llm import register_llm_audit_hook
+
+        register_llm_audit_hook(self._record_llm_audit_event)
+
+    _AUDIT_SINK_ERRORS: tuple[type[BaseException], ...] = (
+        ValueError,
+        TypeError,
+        KeyError,
+        RuntimeError,
+        OSError,
+    )
+    try:
+        from psycopg import Error as _PsycopgError
+
+        _AUDIT_SINK_ERRORS += (_PsycopgError,)
+    except ImportError:
+        pass
+
+    def _record_llm_audit_event(self, entry: dict[str, Any]) -> None:
+        """Append LLM gateway chain events to the tamper-evident audit log."""
+        try:
+            self.audit_log.append(
+                dict(entry),
+                actor_type="service",
+                actor_id="llm-gateway",
+                event_type=str(entry.get("event_type", "llm.event")),
+            )
+        except self._AUDIT_SINK_ERRORS:
+            # Audit sink failure must never break the LLM request path.
+            pass
 
     @classmethod
     def from_postgres(

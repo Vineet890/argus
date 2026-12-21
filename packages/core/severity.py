@@ -146,6 +146,21 @@ def _build_user_prompt(
     return prompt, allowed_ids
 
 
+def _judgment_source(
+    *,
+    provider_name: str,
+    model_name: str,
+    gateway_fallback: bool,
+    chain_path: tuple[str, ...] = (),
+) -> str:
+    """Compute severity_source; preserves legacy strings for single-provider paths."""
+    if gateway_fallback:
+        return f"fallback:{provider_name}:{model_name}"
+    if len(chain_path) > 1:
+        return "llm:" + ">".join(chain_path)
+    return f"llm:{model_name}"
+
+
 def judge_severity(
     headline: str,
     evidence: list[str] | None = None,
@@ -178,6 +193,7 @@ def judge_severity(
     used_schema_version = SCHEMA_VERSION
     gateway_fallback = False
     gateway_fallback_reason: str | None = None
+    chain_path: tuple[str, ...] = ()
 
     try:
         if complete is not _DEFAULT_COMPLETE:
@@ -196,6 +212,7 @@ def judge_severity(
             used_schema_version = llm_resp.schema_version
             gateway_fallback = llm_resp.fallback_used
             gateway_fallback_reason = llm_resp.fallback_reason
+            chain_path = llm_resp.chain_path
 
         resp_hash = hashlib.sha256(raw.encode("utf-8")).hexdigest()
         data = _extract_json(raw)
@@ -227,7 +244,12 @@ def judge_severity(
             return SeverityJudgment(
                 drop_fraction=None if assessment.abstain else assessment.impact_fraction,
                 reason=assessment.rationale,
-                source=f"llm:{model_name}" if not gateway_fallback else f"fallback:{provider_name}:{model_name}",
+                source=_judgment_source(
+                    provider_name=provider_name,
+                    model_name=model_name,
+                    gateway_fallback=gateway_fallback,
+                    chain_path=chain_path,
+                ),
                 schema_version=assessment.schema_version,
                 prompt_version=used_prompt_version,
                 provider=provider_name,
@@ -271,7 +293,12 @@ def judge_severity(
         return SeverityJudgment(
             drop_fraction=None if legacy.abstain else legacy.drop_fraction,
             reason=legacy.reason,
-            source=f"llm:{model_name}" if not gateway_fallback else f"fallback:{provider_name}:{model_name}",
+            source=_judgment_source(
+                provider_name=provider_name,
+                model_name=model_name,
+                gateway_fallback=gateway_fallback,
+                chain_path=chain_path,
+            ),
             schema_version=used_schema_version,
             prompt_version=used_prompt_version,
             provider=provider_name,
