@@ -1,17 +1,43 @@
-import { FormEvent, useState } from "react";
-import {
-  Actor,
-  AuditVerification,
-  InvestigationRecord,
-  SystemStatus,
-  api,
-  isSafeHttpUrl,
-} from "./api";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { Activity, ListChecks, Moon, ShieldCheck, Sun } from "lucide-react";
+
+import { Actor, AuditVerification, InvestigationRecord, SystemStatus, api } from "./api";
+import { Alert, AlertDescription } from "./components/ui/alert";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "./components/ui/card";
+import { Input } from "./components/ui/input";
+import { Separator } from "./components/ui/separator";
+import { InvestigationDetailView } from "./views/InvestigationDetailView";
+import { InvestigationsView } from "./views/InvestigationsView";
+import { SystemStatusView } from "./views/SystemStatusView";
 
 const DISCLAIMER =
   "Decision-support demonstration — not a trading or investment instruction.";
+const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
+
+type View = "list" | "detail" | "system";
+
+function useTheme(): ["light" | "dark", () => void] {
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    const saved = localStorage.getItem("argus-theme");
+    if (saved === "light" || saved === "dark") return saved;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+  });
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    localStorage.setItem("argus-theme", theme);
+  }, [theme]);
+  return [theme, () => setTheme((t) => (t === "dark" ? "light" : "dark"))];
+}
 
 export default function App() {
+  const [theme, toggleTheme] = useTheme();
+  const [view, setView] = useState<View>("list");
+  const [showCreate, setShowCreate] = useState(false);
+
   const [actor, setActor] = useState<Actor | null>(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -22,10 +48,11 @@ export default function App() {
   const [audit, setAudit] = useState<AuditVerification | null>(null);
   const [status, setStatus] = useState<SystemStatus | null>(null);
 
-  const [headline, setHeadline] = useState("Apple faces new supply chain sanctions");
-  const [approvalReason, setApprovalReason] = useState("");
+  const [headline, setHeadline] = useState(
+    "Apple faces new supply chain sanctions"
+  );
 
-  async function refreshAll() {
+  const refreshAll = useCallback(async () => {
     const [invRes, auditRes, sysRes] = await Promise.all([
       api.listInvestigations(),
       api.verifyAudit(),
@@ -34,7 +61,7 @@ export default function App() {
     setItems(invRes.items);
     setAudit(auditRes);
     setStatus(sysRes);
-  }
+  }, []);
 
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
@@ -58,13 +85,14 @@ export default function App() {
     setSelected(null);
     setAudit(null);
     setStatus(null);
+    setView("list");
   }
 
   async function handleCreateInvestigation(e: FormEvent) {
     e.preventDefault();
     setError(null);
     try {
-      const created = await api.createInvestigation({
+      await api.createInvestigation({
         headline,
         portfolio_name: "Demo Book (Fixture)",
         positions: [
@@ -72,24 +100,36 @@ export default function App() {
           { ticker: "TSLA", quantity: 5, unit_price: 100, currency: "USD" },
         ],
       });
+      setShowCreate(false);
       await refreshAll();
-      const detail = await api.getInvestigation(created.investigation_id);
-      setSelected(detail);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Investigation failed");
     }
   }
 
-  async function handleApproval(decision: "approve" | "reject" | "request_more_evidence") {
+  async function handleSelect(id: string) {
+    setError(null);
+    try {
+      const detail = await api.getInvestigation(id);
+      setSelected(detail);
+      setView("detail");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load investigation");
+    }
+  }
+
+  async function handleApproval(
+    decision: "approve" | "reject" | "request_more_evidence",
+    reason: string
+  ) {
     if (!selected) return;
     setError(null);
     try {
       await api.submitApproval(selected.investigation_id, {
         decision,
-        reason: approvalReason,
+        reason,
         idempotency_key: `${selected.investigation_id}-${decision}-${Date.now()}`,
       });
-      setApprovalReason("");
       const updated = await api.getInvestigation(selected.investigation_id);
       setSelected(updated);
       await refreshAll();
@@ -111,248 +151,181 @@ export default function App() {
     }
   }
 
+  const navItem = (v: View, label: string, icon: React.ReactNode) => (
+    <button
+      key={v}
+      onClick={() => setView(v)}
+      className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
+        view === v
+          ? "bg-accent text-accent-foreground"
+          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+      }`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+
   return (
-    <div className="shell">
-      <div className="banner" role="note">
+    <div className="mx-auto min-h-screen max-w-6xl px-4 py-6 sm:px-6">
+      {DEMO_MODE && (
+        <div className="mb-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-center text-xs font-medium text-warning">
+          DEMO MODE — Seeded data, no backend connected
+        </div>
+      )}
+      <div className="mb-4 rounded-md bg-primary px-4 py-2 text-center text-xs tracking-wide text-primary-foreground">
         {DISCLAIMER}
       </div>
 
-      <header className="header">
-        <div>
-          <h1>ARGUS</h1>
-          <p className="subtitle">Evidence-First Financial Risk Control Plane</p>
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <ShieldCheck className="size-7 text-primary" />
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">ARGUS</h1>
+            <p className="text-xs text-muted-foreground">
+              Evidence-First Financial Risk Control Plane
+            </p>
+          </div>
         </div>
         {actor && (
-          <div className="actor-bar">
-            <span>
-              {actor.username || actor.actor_id} ({actor.role})
-            </span>
-            <button onClick={refreshAll}>Refresh</button>
-            <button onClick={handleLogout}>Sign Out</button>
+          <div className="flex items-center gap-3">
+            <Badge variant="secondary" className="mono">
+              {actor.username || actor.actor_id}
+              <span className="text-muted-foreground">· {actor.role}</span>
+            </Badge>
+            <Button variant="ghost" size="sm" onClick={toggleTheme}>
+              {theme === "dark" ? <Sun /> : <Moon />}
+            </Button>
+            <Button variant="outline" size="sm" onClick={refreshAll}>
+              Refresh
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleLogout}>
+              Sign Out
+            </Button>
           </div>
         )}
       </header>
 
-      {error && <div className="alert error">{error}</div>}
+      {error && (
+        <Alert variant="destructive" className="mb-4">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
 
       {!actor ? (
-        <section className="card login-card">
-          <h2>Sign In</h2>
-          <p className="muted">
-            Accounts are provisioned server-side. No default admin password is shipped.
-          </p>
-          <form onSubmit={handleLogin} className="stack">
-            <label>
-              Username
-              <input
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoComplete="username"
-                required
-              />
-            </label>
-            <label>
-              Password
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-                required
-              />
-            </label>
-            <button type="submit">Sign In</button>
-          </form>
-        </section>
-      ) : (
-        <main className="grid">
-          <section className="card">
-            <h2>System &amp; Audit Status</h2>
-            {status && (
-              <dl className="kv">
-                <dt>Version</dt>
-                <dd>{status.version} ({status.env})</dd>
-                <dt>Active Policy</dt>
-                <dd>{status.active_policy_version}</dd>
-                <dt>ML Models Loaded</dt>
-                <dd>
-                  Embed: {status.embedding_model_loaded ? "Yes" : "Idle"} | Rerank:{" "}
-                  {status.reranker_model_loaded ? "Yes" : "Idle"}
-                </dd>
-              </dl>
-            )}
-            {audit && (
-              <div className={`badge ${audit.valid ? "ok" : "bad"}`}>
-                Tamper-evident audit chain:{" "}
-                {audit.valid
-                  ? `VERIFIED (${audit.record_count} records)`
-                  : `FAILED at seq ${audit.first_failing_sequence ?? "?"}: ${audit.error}`}
-              </div>
-            )}
-          </section>
-
-          <section className="card">
-            <h2>Submit Investigation</h2>
-            <p className="muted">
-              Uses fixture portfolio only when running offline demo mode.
+        <Card className="mx-auto max-w-md">
+          <CardHeader>
+            <CardTitle>Sign In</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Accounts are provisioned server-side. No default admin password is
+              shipped.
             </p>
-            <form onSubmit={handleCreateInvestigation} className="stack">
-              <label>
-                Event Headline
-                <input
-                  value={headline}
-                  onChange={(e) => setHeadline(e.target.value)}
-                  maxLength={500}
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Username
+                </label>
+                <Input
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="username"
                   required
                 />
-              </label>
-              <button
-                type="submit"
-                disabled={actor.role === "viewer"}
-              >
-                Run Investigation
-              </button>
-            </form>
-          </section>
-
-          <section className="card wide">
-            <h2>Investigations ({items.length})</h2>
-            {items.length === 0 ? (
-              <p className="muted">No investigations recorded yet.</p>
-            ) : (
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Headline</th>
-                    <th>Tickers</th>
-                    <th>Outcome</th>
-                    <th>Expected Loss</th>
-                    <th>Flags</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((item) => (
-                    <tr
-                      key={item.investigation_id}
-                      onClick={() => api.getInvestigation(item.investigation_id).then(setSelected)}
-                      className="clickable"
-                    >
-                      <td>{item.headline}</td>
-                      <td>{item.affected_tickers.join(", ") || "—"}</td>
-                      <td><span className="pill">{item.outcome}</span></td>
-                      <td>${item.expected_loss} ({item.loss_pct_of_portfolio}%)</td>
-                      <td>
-                        {item.used_fixture_data && <span className="tag">FIXTURE</span>}
-                        {item.fallback_used && <span className="tag warn">FALLBACK</span>}
-                        {item.model_abstained && <span className="tag warn">ABSTAIN</span>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </section>
-
-          {selected && (
-            <section className="card wide">
-              <h2>Decision Lineage — {selected.headline}</h2>
-              <dl className="kv">
-                <dt>Outcome / Machine</dt>
-                <dd>{selected.outcome} (machine: {selected.machine_outcome})</dd>
-                <dt>Entity Resolution</dt>
-                <dd>{selected.resolution_status} — {selected.affected_tickers.join(", ") || "none"}</dd>
-                <dt>Impact / Loss (Decimal)</dt>
-                <dd>
-                  drop={selected.drop_fraction ?? "abstained"} | ${selected.expected_loss} (
-                  {selected.loss_pct_of_portfolio}%)
-                </dd>
-                <dt>Model Source</dt>
-                <dd>{selected.severity_source}</dd>
-                <dt>Policy Reasons</dt>
-                <dd>{selected.policy_reasons.join(" | ") || "None"}</dd>
-              </dl>
-
-              <h3>Cited Evidence</h3>
-              {selected.evidence.length === 0 ? (
-                <p className="muted">No primary-source evidence attached.</p>
-              ) : (
-                <ul className="evidence-list">
-                  {selected.evidence.map((ev) => (
-                    <li key={ev.evidence_id}>
-                      <strong>[{ev.evidence_id}]</strong> {ev.title} — {ev.section || "Section"}
-                      {ev.locator ? ` (${ev.locator})` : ""} | hash: {ev.content_hash?.slice(0, 12) || "n/a"}
-                      {isSafeHttpUrl(ev.url) && (
-                        <>
-                          {" "}
-                          <a href={ev.url!} target="_blank" rel="noopener noreferrer">
-                            Source
-                          </a>
-                        </>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              <h3>Human Review &amp; Replay</h3>
-              <div className="stack">
-                <label>
-                  Approval Reason (required for Approver actions)
-                  <input
-                    value={approvalReason}
-                    onChange={(e) => setApprovalReason(e.target.value)}
-                    placeholder="Document rationale for approve / reject / request evidence"
-                  />
-                </label>
-                <div className="actions">
-                  <button
-                    disabled={actor.role !== "approver" && actor.role !== "admin"}
-                    onClick={() => handleApproval("approve")}
-                  >
-                    Approve
-                  </button>
-                  <button
-                    disabled={actor.role !== "approver" && actor.role !== "admin"}
-                    onClick={() => handleApproval("reject")}
-                  >
-                    Reject
-                  </button>
-                  <button
-                    disabled={actor.role !== "approver" && actor.role !== "admin"}
-                    onClick={() => handleApproval("request_more_evidence")}
-                  >
-                    Request Evidence
-                  </button>
-                  <button
-                    disabled={actor.role === "viewer"}
-                    onClick={() => handleReplay("exact")}
-                  >
-                    Exact Replay
-                  </button>
-                  <button
-                    disabled={actor.role === "viewer"}
-                    onClick={() => handleReplay("re_evaluate")}
-                  >
-                    Re-evaluate
-                  </button>
-                </div>
               </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Password
+                </label>
+                <Input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+              </div>
+              <Button type="submit" className="w-full">
+                Sign In
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      ) : (
+        <main className="space-y-6">
+          <nav className="flex items-center gap-1">
+            {navItem("list", "Investigations", <ListChecks className="size-4" />)}
+            {navItem("system", "System & Audit", <Activity className="size-4" />)}
+          </nav>
+          <Separator />
 
-              {selected.replays.length > 0 && (
-                <>
-                  <h3>Replay History</h3>
-                  <ul>
-                    {selected.replays.map((rp) => (
-                      <li key={rp.replay_id}>
-                        {rp.mode} — match: {rp.exact_match ? "YES" : "NO"} |{" "}
-                        {rp.original_outcome} → {rp.replay_outcome}{" "}
-                        {rp.diffs.length > 0 ? `(${rp.diffs.join("; ")})` : ""}
-                      </li>
-                    ))}
-                  </ul>
-                </>
+          {view === "list" && (
+            <>
+              {showCreate && (
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base">Submit Investigation</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <form
+                      onSubmit={handleCreateInvestigation}
+                      className="flex flex-col gap-3 sm:flex-row sm:items-end"
+                    >
+                      <div className="flex-1 space-y-1.5">
+                        <label className="text-xs font-medium text-muted-foreground">
+                          Event headline
+                        </label>
+                        <Input
+                          value={headline}
+                          onChange={(e) => setHeadline(e.target.value)}
+                          maxLength={500}
+                          required
+                        />
+                      </div>
+                      <div className="flex gap-2">
+                        <Button type="submit" disabled={actor.role === "viewer"}>
+                          Run Investigation
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => setShowCreate(false)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </form>
+                  </CardContent>
+                </Card>
               )}
-            </section>
+              <InvestigationsView
+                actor={actor}
+                items={items}
+                onSelect={handleSelect}
+                onCreateNew={() => setShowCreate(true)}
+              />
+            </>
+          )}
+
+          {view === "detail" && selected && (
+            <InvestigationDetailView
+              actor={actor}
+              investigation={selected}
+              onBack={() => setView("list")}
+              onApproval={handleApproval}
+              onReplay={handleReplay}
+            />
+          )}
+
+          {view === "system" && (
+            <SystemStatusView
+              status={status}
+              audit={audit}
+              onRefresh={refreshAll}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+            />
           )}
         </main>
       )}

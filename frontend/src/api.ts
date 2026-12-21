@@ -90,7 +90,15 @@ export interface SystemStatus {
   disclaimer: string;
 }
 
+import {
+  DEMO_ACTOR,
+  DEMO_AUDIT_VERIFICATION,
+  DEMO_INVESTIGATIONS,
+  DEMO_SYSTEM_STATUS,
+} from "./demo_data";
+
 const API_BASE = "/api";
+const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
 
 export function isSafeHttpUrl(url: string | null | undefined): boolean {
   if (!url) return false;
@@ -112,6 +120,9 @@ export class ApiClient {
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    if (DEMO_MODE) {
+      return this.demoFallback<T>(path, init);
+    }
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       ...((init.headers as Record<string, string>) || {}),
@@ -132,6 +143,72 @@ export class ApiClient {
       throw new Error(body.detail || `Request failed (${resp.status})`);
     }
     return body as T;
+  }
+
+  private demoFallback<T>(path: string, init: RequestInit): T {
+    const method = (init.method || "GET").toUpperCase();
+    if (path === "/auth/login" && method === "POST") {
+      return {
+        access_token: "demo-token",
+        csrf_token: "demo-csrf",
+        actor: DEMO_ACTOR,
+      } as T;
+    }
+    if (path === "/auth/logout") {
+      return { status: "ok" } as T;
+    }
+    if (path.startsWith("/investigations?")) {
+      return {
+        items: DEMO_INVESTIGATIONS,
+        count: DEMO_INVESTIGATIONS.length,
+      } as T;
+    }
+    if (path === "/investigations" && method === "POST") {
+      const body = JSON.parse(init.body as string) as { headline: string };
+      return { investigation_id: `inv-demo-new-${Date.now()}` } as T;
+    }
+    const detailMatch = path.match(/^\/investigations\/([^/]+)$/);
+    if (detailMatch && method === "GET") {
+      const item = DEMO_INVESTIGATIONS.find(
+        (i) => i.investigation_id === decodeURIComponent(detailMatch[1])
+      );
+      if (item) return item as T;
+    }
+    const approvalMatch = path.match(/^\/investigations\/[^/]+\/approvals$/);
+    if (approvalMatch && method === "POST") {
+      return {
+        action_id: `act-demo-${Date.now()}`,
+        actor_id: DEMO_ACTOR.actor_id,
+        actor_role: DEMO_ACTOR.role,
+        decision: "approve",
+        reason: "Demo approval recorded locally.",
+        prior_outcome: "REVIEW_REQUIRED",
+        resulting_outcome: "APPROVED",
+        created_at: new Date().toISOString(),
+      } as T;
+    }
+    const replayMatch = path.match(/^\/investigations\/[^/]+\/replay$/);
+    if (replayMatch && method === "POST") {
+      return {
+        replay_id: `replay-demo-${Date.now()}`,
+        mode: "re_evaluate",
+        exact_match: true,
+        policy_version: DEMO_SYSTEM_STATUS.active_policy_version,
+        original_outcome: "REVIEW_REQUIRED",
+        replay_outcome: "REVIEW_REQUIRED",
+        original_expected_loss: "75.00",
+        replay_expected_loss: "75.00",
+        diffs: [],
+        created_at: new Date().toISOString(),
+      } as T;
+    }
+    if (path === "/audit/verify") {
+      return DEMO_AUDIT_VERIFICATION as T;
+    }
+    if (path === "/system/status") {
+      return DEMO_SYSTEM_STATUS as T;
+    }
+    throw new Error(`Demo mode does not support ${method} ${path}`);
   }
 
   login(username: string, password: string) {

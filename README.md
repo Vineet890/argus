@@ -1,5 +1,7 @@
 # ARGUS — Evidence-First Financial Risk Control Plane
 
+![ARGUS Dashboard](assets/hero.gif)
+
 > **Decision-support demonstration — not a trading or investment instruction.**
 > ARGUS is an evidence and control layer for explainable, replayable risk investigations. It does **not** place trades, move money, provide investment advice, or claim regulatory certification (Federal Reserve SR 26-2 is governance context only, not a compliance checklist).
 
@@ -52,6 +54,8 @@ cd frontend
 npm install
 npm run dev
 ```
+
+For populated screenshots without a backend, copy `frontend/.env.example` to `frontend/.env` and set `VITE_DEMO_MODE=true`.
 
 ### Backup & Restore (PostgreSQL)
 
