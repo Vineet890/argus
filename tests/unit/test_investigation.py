@@ -1,13 +1,11 @@
-from packages.core.investigation import run_investigation, RiskReport
-from packages.core.severity import SeverityJudgment
 from datetime import datetime, timezone
-
-import pytest
+from decimal import Decimal
 
 from packages.core.audit import AuditLog
 from packages.core.events import MarketEvent
 from packages.core.investigation import run_investigation
 from packages.core.portfolio import Portfolio, Position
+from packages.core.severity import SeverityJudgment
 
 FIXED = SeverityJudgment(drop_fraction=0.10, reason="test fixture", source="test:fixed")
 
@@ -23,6 +21,7 @@ EVIDENCE = [
     }
 ]
 
+
 def make_inputs(headline: str):
     event = MarketEvent(
         headline=headline,
@@ -33,8 +32,8 @@ def make_inputs(headline: str):
     portfolio = Portfolio(
         name="Test Book",
         positions=[
-            Position(ticker="AAPL", quantity=10, unit_price=200.0),
-            Position(ticker="TSLA", quantity=5, unit_price=100.0),
+            Position(ticker="AAPL", quantity=10, unit_price=200),
+            Position(ticker="TSLA", quantity=5, unit_price=100),
         ],
     )
     return event, portfolio
@@ -42,22 +41,22 @@ def make_inputs(headline: str):
 
 def test_apple_event_loss():
     event, portfolio = make_inputs("Apple faces sanctions")
-    report = run_investigation(event, portfolio,judgment=FIXED)
+    report = run_investigation(event, portfolio, judgment=FIXED, evidence=EVIDENCE)
     assert report.affected_tickers == ["AAPL"]
-    assert report.expected_loss == pytest.approx(200.0)
+    assert report.expected_loss == Decimal("200.00")
 
 
 def test_fed_event_hits_all_tickers():
     event, portfolio = make_inputs("Fed raises rates sharply")
-    report = run_investigation(event, portfolio,judgment=FIXED, evidence=EVIDENCE)
+    report = run_investigation(event, portfolio, judgment=FIXED, evidence=EVIDENCE)
     assert report.affected_tickers == ["AAPL", "TSLA"]
-    assert report.expected_loss == pytest.approx(250.0)
+    assert report.expected_loss == Decimal("250.00")
 
 
 def test_investigation_writes_verifiable_record():
     event, portfolio = make_inputs("Apple faces sanctions")
     log = AuditLog()
-    run_investigation(event, portfolio, log,judgment=FIXED, evidence=EVIDENCE)
+    run_investigation(event, portfolio, log, judgment=FIXED, evidence=EVIDENCE)
     assert len(log.records) == 1
     assert log.verify() is True
 
@@ -65,6 +64,6 @@ def test_investigation_writes_verifiable_record():
 def test_replay_produces_identical_hash():
     event, portfolio = make_inputs("Apple faces sanctions")
     log_a, log_b = AuditLog(), AuditLog()
-    run_investigation(event, portfolio, log_a,judgment=FIXED, evidence=EVIDENCE)
-    run_investigation(event, portfolio, log_b,judgment=FIXED, evidence=EVIDENCE)
+    run_investigation(event, portfolio, log_a, judgment=FIXED, evidence=EVIDENCE)
+    run_investigation(event, portfolio, log_b, judgment=FIXED, evidence=EVIDENCE)
     assert log_a.records[0].record_hash == log_b.records[0].record_hash
