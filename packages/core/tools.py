@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -89,6 +89,14 @@ class GetDecisionSummaryArgs(BaseModel):
 
 class VerifyAuditChainArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class ListOpenInvestigationsArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status_filter: Literal["PENDING_APPROVAL", "MORE_EVIDENCE_REQUESTED", "OPEN"] = (
+        "OPEN"
+    )
+    limit: int = Field(default=20, ge=1, le=50)
 
 
 class ReplayDecisionArgs(BaseModel):

@@ -42,6 +42,7 @@ from packages.core.severity import SeverityJudgment
 from packages.core.tools import (
     GetDecisionSummaryArgs,
     GetInvestigationArgs,
+    ListOpenInvestigationsArgs,
     ReplayDecisionArgs,
     SearchEvidenceArgs,
     SubmitEventArgs,
@@ -692,6 +693,32 @@ class InvestigationService:
                 "disclaimer": DEMO_DISCLAIMER,
             }
 
+        def _list_open_investigations(
+            actor: Actor, args: ListOpenInvestigationsArgs
+        ) -> dict[str, Any]:
+            open_statuses = {"PENDING_APPROVAL", "MORE_EVIDENCE_REQUESTED"}
+            wanted = (
+                open_statuses
+                if args.status_filter == "OPEN"
+                else {args.status_filter}
+            )
+            records = self.list_investigations(actor, limit=args.limit * 2)
+            items = [
+                {
+                    "investigation_id": r["investigation_id"],
+                    "headline": r["headline"],
+                    "outcome": r["outcome"],
+                    "status": r["status"],
+                    "affected_tickers": r["affected_tickers"],
+                    "expected_loss": r["expected_loss"],
+                    "loss_pct_of_portfolio": r["loss_pct_of_portfolio"],
+                    "created_at": r["created_at"],
+                }
+                for r in records
+                if r.get("status") in wanted
+            ][: args.limit]
+            return {"investigations": items, "count": len(items)}
+
         def _verify_audit(actor: Actor, args: VerifyAuditChainArgs) -> dict[str, Any]:
             return self.verify_audit(actor).model_dump(mode="json")
 
@@ -742,6 +769,20 @@ class InvestigationService:
         )
         registry.register(
             ToolSpec(
+                name="get_investigation_by_id",
+                description=(
+                    "Fetch a tenant-scoped investigation record by ID "
+                    "(viewer-scoped alias of get_investigation)."
+                ),
+                input_model=GetInvestigationArgs,
+                min_role=Role.VIEWER,
+                read_only=True,
+                timeout_seconds=5.0,
+                handler=_get_investigation,
+            )
+        )
+        registry.register(
+            ToolSpec(
                 name="get_decision_summary",
                 description="Fetch concise decision lineage and disclaimer summary.",
                 input_model=GetDecisionSummaryArgs,
@@ -749,6 +790,21 @@ class InvestigationService:
                 read_only=True,
                 timeout_seconds=5.0,
                 handler=_get_summary,
+            )
+        )
+        registry.register(
+            ToolSpec(
+                name="list_open_investigations",
+                description=(
+                    "List investigations still awaiting review "
+                    "(PENDING_APPROVAL or MORE_EVIDENCE_REQUESTED), "
+                    "scoped to the caller's tenant and owned resources."
+                ),
+                input_model=ListOpenInvestigationsArgs,
+                min_role=Role.VIEWER,
+                read_only=True,
+                timeout_seconds=5.0,
+                handler=_list_open_investigations,
             )
         )
         registry.register(
