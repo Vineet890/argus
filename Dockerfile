@@ -7,11 +7,20 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     OPENBLAS_NUM_THREADS=1 \
     TOKENIZERS_PARALLELISM=false
 
-RUN groupadd --system argus && useradd --system --gid argus --create-home argus
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system argus \
+    && useradd --system --gid argus --create-home argus
 WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
-RUN pip install --no-cache-dir uv && uv sync --frozen --no-dev
+# Install dependencies via uv, then strip unused pip/ensurepip (eliminates bundled vendor CVEs).
+RUN pip install --no-cache-dir uv \
+    && uv sync --frozen --no-dev \
+    && rm -rf /usr/local/lib/python3.13/site-packages/pip* \
+              /usr/local/lib/python3.13/ensurepip* \
+              /usr/local/bin/pip*
 
 COPY packages ./packages
 COPY services ./services
