@@ -9,13 +9,13 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-load_dotenv()
+load_dotenv()  # Load .env before importing modules that may read environment vars.
 
-from packages.core.auth import AuthService
-from packages.core.config import Settings, get_settings, validate_required_secrets
-from packages.core.service import InvestigationService
-from services.api.routes import router
-from services.api.security import (
+from packages.core.auth import AuthService  # noqa: E402
+from packages.core.config import Settings, get_settings, validate_required_secrets  # noqa: E402
+from packages.core.service import InvestigationService  # noqa: E402
+from services.api.routes import router  # noqa: E402
+from services.api.security import (  # noqa: E402
     BodySizeLimitMiddleware,
     RateLimitMiddleware,
     SecurityHeadersMiddleware,
