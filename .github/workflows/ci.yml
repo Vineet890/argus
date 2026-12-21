@@ -37,7 +37,7 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v5.3.1
       - name: Secret scan (gitleaks)
-        uses: gitleaks/gitleaks-action@cb7149e1312a87481c8529e31215e3a425e04d72 # v2.3.7
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Python lint (ruff)
@@ -71,13 +71,13 @@ jobs:
       - name: Build API container image
         run: docker build -t argus-api:ci .
       - name: Container image vulnerability scan (Trivy)
-        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a49a5fe2 # 0.30.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: argus-api:ci
           severity: HIGH,CRITICAL
           exit-code: "1"
       - name: Generate CycloneDX SBOM (Trivy)
-        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a49a5fe2 # 0.30.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: argus-api:ci
           format: cyclonedx
