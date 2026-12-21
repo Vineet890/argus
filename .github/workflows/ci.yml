@@ -29,6 +29,40 @@ jobs:
           test -f migrations/0005_security_hardening.sql
           test -f migrations/0006_enterprise_foundation.sql
 
+  eval-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v5.3.1
+      - name: Install Python dependencies (locked)
+        run: uv sync --frozen
+      - name: Check golden dataset sync with baseline
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE="${GITHUB_BASE_SHA:-${GITHUB_EVENT_BEFORE:-origin/main}}"
+          uv run python scripts/check_eval_sync.py "$BASE"
+      - name: Run evals offline against golden dataset (cassette mode)
+        env:
+          ARGUS_EVAL_MODE: cassette
+        run: uv run python -m packages.core.evals
+      - name: Compare metrics against baseline (case-count gates)
+        env:
+          ARGUS_EVAL_MODE: cassette
+        run: uv run python scripts/compare_eval_baseline.py
+      - name: Upload eval report artifact
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: eval-report
+          path: docs/eval_report.md
+      - name: Eval report link on failure
+        if: failure()
+        run: |
+          echo "Full eval report: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.head_ref || github.ref_name }}/docs/eval_report.md"
+
   security-scans:
     runs-on: ubuntu-latest
     steps:

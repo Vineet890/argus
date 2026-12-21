@@ -799,3 +799,8 @@ THE FINAL OBJECTIVE:
 Finish and freeze a stable, secure, auditable, financially deterministic, production-engineered backend architecture.
 
 The next development stage should focus on premium financial intelligence features without having to repeatedly rebuild the foundational system.
+---
+
+# EVAL REGRESSION GATE (CI)
+
+The eval-regression CI job exists because LLM retrieval and assessment quality must be measurable, not vibes: the golden dataset in data/golden_dataset.json is the contract, and every PR must prove it still meets it. Thresholds are expressed as golden-case counts (e.g., "drop 1 retrieval case is OK; drop 2+ is fail") rather than percentages because case counts are defensible to a reviewer, map directly onto the dataset, and scale automatically when the dataset grows — a 5% rule silently means different things at 9 vs 90 cases. The cassette retriever replays actual retrieved evidence IDs recorded in data/retrieval_cassette.json from a known-good run instead of reading expected_evidence_ids, which prevents circular logic: the eval still measures whether the pipeline surfaces the right evidence, it just does not need Postgres or network in CI. A companion sync check fails any commit that modifies golden_dataset.json without also updating eval_baseline.json and retrieval_cassette.json, keeping gates, baseline, and dataset versioned together.

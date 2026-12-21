@@ -1,0 +1,15 @@
+{
+  "dataset_version": "2.0",
+  "description": "Baseline per-case failure counts for the eval regression gate. Counts are absolute case failures observed in the known-good cassette run; CI allows a bounded number of additional failures per metric (see scripts/compare_eval_baseline.py).",
+  "baseline_failures": {
+    "entity_accuracy": 0,
+    "recall_at_k": 0,
+    "precision_at_k": 0,
+    "citation_validity_rate": 0,
+    "unsupported_claim_rate": 0,
+    "schema_validity_rate": 0,
+    "correct_abstention_rate": 0,
+    "false_abstention_rate": 0,
+    "fallback_rate": 0
+  }
+}

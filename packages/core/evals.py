@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from packages.core.config import GOLDEN_PATH, REPORT_PATH
+from packages.core.config import DATA_DIR, GOLDEN_PATH, REPORT_PATH
 from packages.core.context import validate_evidence_refs
 from packages.core.entities import resolve_entities_detailed
 from packages.core.policy import DEFAULT_POLICY, evaluate_policy
@@ -224,11 +225,27 @@ def write_report(summary: dict[str, Any], path: Path = REPORT_PATH) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _cassette_retriever(k: int):
+    """Replay recorded retrievals so evals run fully offline (no Postgres)."""
+    cassette = json.loads(
+        (DATA_DIR / "retrieval_cassette.json").read_text(encoding="utf-8")
+    )
+    retrievals = cassette.get("retrievals", {})
+    return lambda headline, tickers, _k: list(retrievals.get(headline, []))[:k]
+
+
 def run_evals(golden_path: Path = GOLDEN_PATH, report_path: Path = REPORT_PATH) -> dict[str, Any]:
     """Run evaluation against the PostgreSQL hybrid retrieval pipeline."""
-    from packages.core.retrieve import retrieve_evidence
-
     dataset = json.loads(golden_path.read_text(encoding="utf-8"))
+
+    if os.getenv("ARGUS_EVAL_MODE", "").strip().lower() == "cassette":
+        summary = evaluate_dataset(
+            dataset, retriever=_cassette_retriever(k=3), k=3
+        )
+        write_report(summary, path=report_path)
+        return summary
+
+    from packages.core.retrieve import retrieve_evidence
 
     def _pg_retriever(headline: str, tickers: list[str], k: int) -> list[str]:
         ticker = tickers[0] if len(tickers) == 1 else None
