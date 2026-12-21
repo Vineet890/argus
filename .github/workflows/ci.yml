@@ -1,0 +1,89 @@
+name: ARGUS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v5.3.1
+      - name: Install Python dependencies (locked)
+        run: uv sync --frozen
+      - name: Compile-check Python sources
+        run: uv run python -m compileall -q packages services tests
+      - name: Run offline unit & security tests
+        run: uv run pytest -m "not integration"
+      - name: Validate SQL migrations exist
+        run: |
+          test -f migrations/0001_init.sql
+          test -f migrations/0002_control_plane.sql
+          test -f migrations/0003_least_privilege_roles.sql
+          test -f migrations/0004_sessions.sql
+          test -f migrations/0005_security_hardening.sql
+          test -f migrations/0006_enterprise_foundation.sql
+
+  security-scans:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v5.3.1
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@cb7149e1312a87481c8529e31215e3a425e04d72 # v2.3.7
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Python lint (ruff)
+        run: uvx ruff check packages services tests
+      - name: Python SAST (bandit)
+        run: uvx bandit -r packages services -ll
+      - name: Python dependency audit (pip-audit)
+        run: uvx pip-audit --strict --progress-spinner off
+
+  frontend-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.2.0
+        with:
+          node-version: "22"
+      - name: Reproducible install & build React dashboard
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Frontend dependency audit
+        run: npm audit --audit-level=high
+
+  container-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Build API container image
+        run: docker build -t argus-api:ci .
+      - name: Container image vulnerability scan (Trivy)
+        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a49a5fe2 # 0.30.0
+        with:
+          image-ref: argus-api:ci
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - name: Generate CycloneDX SBOM (Trivy)
+        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a49a5fe2 # 0.30.0
+        with:
+          image-ref: argus-api:ci
+          format: cyclonedx
+          output: argus-sbom.cdx.json
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: argus-cyclonedx-sbom
+          path: argus-sbom.cdx.json
