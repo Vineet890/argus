@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timezone
 
 import pytest
+from pydantic import ValidationError
 
 from packages.core.contracts import Actor, Role, WorkflowOutcome
 from packages.core.events import MarketEvent
@@ -289,10 +290,10 @@ def test_tool_input_schemas_are_strict():
     for model in (GetInvestigationArgs, VerifyAuditChainArgs, ListOpenInvestigationsArgs):
         assert model.model_config.get("extra") == "forbid"
     # Unknown keys rejected.
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError, match="extra_forbidden"):
         ListOpenInvestigationsArgs.model_validate(
             {"status_filter": "OPEN", "limit": 5, "evil": True}
         )
     # Bad status rejected.
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError, match="literal_error"):
         ListOpenInvestigationsArgs.model_validate({"status_filter": "COMPLETED"})
