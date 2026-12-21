@@ -1,3 +1,5 @@
+CREATE EXTENSION IF NOT EXISTS vector;
+
 CREATE TABLE IF NOT EXISTS documents (
     id           BIGSERIAL PRIMARY KEY,
     source_id    TEXT NOT NULL UNIQUE,

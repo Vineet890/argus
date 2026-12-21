@@ -1,15 +1,22 @@
-from packages.core.embeddings import embed_query
-from packages.db.connection import get_connection
+"""Hybrid pgvector + PostgreSQL FTS retrieval with RRF fusion and embedding-space guard."""
+
+from __future__ import annotations
+
+from packages.core.embeddings import MODEL_NAME, embed_query
+from packages.db.connection import pooled_connection
 
 EXCLUDED_SOURCE_TYPES = ["fixture", "test"]
 
 VECTOR_SQL = """
     SELECT c.id, c.content, c.section, c.document_id, c.content_hash,
-           d.source_id, d.title, d.metadata,
+           c.embedding_model, c.metadata AS chunk_metadata,
+           d.source_id, d.title, d.source_type, d.url, d.published_at, d.ingested_at,
+           d.metadata,
            1 - (c.embedding <=> %(query)s::vector) AS score
     FROM chunks c
     JOIN documents d ON d.id = c.document_id
     WHERE (%(ticker)s::text IS NULL OR d.metadata->>'ticker' = %(ticker)s)
+      AND c.embedding_model = %(embedding_model)s
       AND NOT (d.source_type = ANY(%(excluded)s))
     ORDER BY c.embedding <=> %(query)s::vector
     LIMIT %(limit)s
@@ -17,7 +24,9 @@ VECTOR_SQL = """
 
 LEXICAL_SQL = """
     SELECT c.id, c.content, c.section, c.document_id, c.content_hash,
-           d.source_id, d.title, d.metadata,
+           c.embedding_model, c.metadata AS chunk_metadata,
+           d.source_id, d.title, d.source_type, d.url, d.published_at, d.ingested_at,
+           d.metadata,
            ts_rank(c.content_tsv, websearch_to_tsquery('english', %(q)s)) AS score
     FROM chunks c
     JOIN documents d ON d.id = c.document_id
@@ -29,47 +38,66 @@ LEXICAL_SQL = """
 """
 
 
+def _rows_to_dicts(cur) -> list[dict]:
+    columns = [desc.name for desc in cur.description]
+    out: list[dict] = []
+    for row in cur.fetchall():
+        item = dict(zip(columns, row))
+        chunk_meta = item.pop("chunk_metadata", None) or {}
+        if "locator" in chunk_meta and "locator" not in item:
+            item["locator"] = chunk_meta["locator"]
+        out.append(item)
+    return out
+
+
 def vector_search(
-    query: str, limit: int = 20, ticker: str | None = None
+    query: str,
+    limit: int = 20,
+    ticker: str | None = None,
+    *,
+    conn=None,
 ) -> list[dict]:
+    bounded = max(1, min(limit, 50))
     vector = embed_query(query)
-    conn = get_connection()
-    try:
+    params = {
+        "query": vector,
+        "ticker": ticker,
+        "limit": bounded,
+        "embedding_model": MODEL_NAME,
+        "excluded": EXCLUDED_SOURCE_TYPES,
+    }
+    if conn is not None:
         with conn.cursor() as cur:
-            cur.execute(
-                VECTOR_SQL,
-                {
-                    "query": vector,
-                    "ticker": ticker,
-                    "limit": limit,
-                    "excluded": EXCLUDED_SOURCE_TYPES,
-                },
-            )
-            columns = [desc.name for desc in cur.description]
-            return [dict(zip(columns, row)) for row in cur.fetchall()]
-    finally:
-        conn.close()
+            cur.execute(VECTOR_SQL, params)
+            return _rows_to_dicts(cur)
+    with pooled_connection() as pooled:
+        with pooled.cursor() as cur:
+            cur.execute(VECTOR_SQL, params)
+            return _rows_to_dicts(cur)
 
 
 def lexical_search(
-    query: str, limit: int = 20, ticker: str | None = None
+    query: str,
+    limit: int = 20,
+    ticker: str | None = None,
+    *,
+    conn=None,
 ) -> list[dict]:
-    conn = get_connection()
-    try:
+    bounded = max(1, min(limit, 50))
+    params = {
+        "q": query,
+        "ticker": ticker,
+        "limit": bounded,
+        "excluded": EXCLUDED_SOURCE_TYPES,
+    }
+    if conn is not None:
         with conn.cursor() as cur:
-            cur.execute(
-                LEXICAL_SQL,
-                {
-                    "q": query,
-                    "ticker": ticker,
-                    "limit": limit,
-                    "excluded": EXCLUDED_SOURCE_TYPES,
-                },
-            )
-            columns = [desc.name for desc in cur.description]
-            return [dict(zip(columns, row)) for row in cur.fetchall()]
-    finally:
-        conn.close()
+            cur.execute(LEXICAL_SQL, params)
+            return _rows_to_dicts(cur)
+    with pooled_connection() as pooled:
+        with pooled.cursor() as cur:
+            cur.execute(LEXICAL_SQL, params)
+            return _rows_to_dicts(cur)
 
 
 def fuse_rrf(
@@ -80,12 +108,14 @@ def fuse_rrf(
 ) -> list[dict]:
     scores: dict[int, float] = {}
     payload: dict[int, dict] = {}
+    ranks: dict[int, dict[str, int]] = {}
 
-    for hits in (vector_hits, lexical_hits):
+    for channel, hits in (("vector", vector_hits), ("lexical", lexical_hits)):
         for rank, hit in enumerate(hits, start=1):
             chunk_id = hit["id"]
             scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (k + rank)
             payload[chunk_id] = hit
+            ranks.setdefault(chunk_id, {})[channel] = rank
 
     ordered = sorted(scores.items(), key=lambda item: item[1], reverse=True)
 
@@ -97,7 +127,9 @@ def fuse_rrf(
         if fingerprint in seen:
             continue
         seen.add(fingerprint)
-        results.append({**hit, "rrf_score": score})
+        results.append(
+            {**hit, "rrf_score": score, "channel_ranks": ranks.get(chunk_id, {})}
+        )
         if len(results) >= top_k:
             break
     return results
@@ -109,13 +141,23 @@ def hybrid_search(
     ticker: str | None = None,
     candidates: int = 20,
 ) -> list[dict]:
-    vector_hits = vector_search(query, limit=candidates, ticker=ticker)
-    lexical_hits = lexical_search(query, limit=candidates, ticker=ticker)
-    return fuse_rrf(vector_hits, lexical_hits, top_k=top_k)
+    bounded_candidates = max(1, min(candidates, 50))
+    bounded_top_k = max(1, min(top_k, 50))
+    with pooled_connection() as conn:
+        vector_hits = vector_search(
+            query, limit=bounded_candidates, ticker=ticker, conn=conn
+        )
+        lexical_hits = lexical_search(
+            query, limit=bounded_candidates, ticker=ticker, conn=conn
+        )
+    return fuse_rrf(vector_hits, lexical_hits, top_k=bounded_top_k)
 
 
 if __name__ == "__main__":
     for probe in ["trade embargoes disrupt logistics", "embargoes", "gross margin"]:
         print(f"\n=== {probe!r} ===")
         for hit in hybrid_search(probe, top_k=2):
-            print(f"[{hit['rrf_score']:.4f}] {hit['title'][:40]} / {hit['section']}: {hit['content'][:80]}...")
+            print(
+                f"[{hit['rrf_score']:.4f}] {hit['title'][:40]} / {hit['section']}: "
+                f"{hit['content'][:80]}..."
+            )

@@ -1,10 +1,14 @@
+"""PostgreSQL repository for documents and chunks (uses bounded connection pool)."""
+
+from __future__ import annotations
+
 import hashlib
 from datetime import datetime
 
 from psycopg.types.json import Jsonb
 
 from packages.core.chunking import Chunk
-from packages.db.connection import get_connection
+from packages.db.connection import pooled_connection
 
 
 def content_hash(text: str) -> str:
@@ -21,8 +25,7 @@ def upsert_document(
     metadata: dict | None = None,
 ) -> tuple[int, bool]:
     digest = content_hash(raw_text)
-    conn = get_connection()
-    try:
+    with pooled_connection() as conn:
         with conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -44,8 +47,14 @@ def upsert_document(
                         WHERE id = %s
                         """,
                         (
-                            title, source_type, url, published_at, digest, raw_text,
-                            Jsonb(metadata or {}), document_id,
+                            title,
+                            source_type,
+                            url,
+                            published_at,
+                            digest,
+                            raw_text,
+                            Jsonb(metadata or {}),
+                            document_id,
                         ),
                     )
                     return document_id, True
@@ -59,13 +68,17 @@ def upsert_document(
                     RETURNING id
                     """,
                     (
-                        source_id, title, source_type, url, published_at,
-                        digest, raw_text, Jsonb(metadata or {}),
+                        source_id,
+                        title,
+                        source_type,
+                        url,
+                        published_at,
+                        digest,
+                        raw_text,
+                        Jsonb(metadata or {}),
                     ),
                 )
                 return cur.fetchone()[0], True
-    finally:
-        conn.close()
 
 
 def replace_chunks(
@@ -79,15 +92,20 @@ def replace_chunks(
 
     rows = [
         (
-            document_id, chunk.index, chunk.section, chunk.text,
-            content_hash(chunk.text), chunk.token_count, vector, model_name,
-            Jsonb({}),
+            document_id,
+            chunk.index,
+            chunk.section,
+            chunk.text,
+            content_hash(chunk.text),
+            chunk.token_count,
+            vector,
+            model_name,
+            Jsonb({"locator": chunk.locator} if chunk.locator else {}),
         )
         for chunk, vector in zip(chunks, embeddings)
     ]
 
-    conn = get_connection()
-    try:
+    with pooled_connection() as conn:
         with conn:
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM chunks WHERE document_id = %s", (document_id,))
@@ -101,13 +119,10 @@ def replace_chunks(
                     rows,
                 )
         return len(rows)
-    finally:
-        conn.close()
 
 
 def stats() -> dict:
-    conn = get_connection()
-    try:
+    with pooled_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT count(*) FROM documents")
             documents = cur.fetchone()[0]
@@ -118,15 +133,11 @@ def stats() -> dict:
             )
             models = {row[0]: row[1] for row in cur.fetchall()}
         return {"documents": documents, "chunks": chunks, "models": models}
-    finally:
-        conn.close()
+
 
 def delete_document(source_id: str) -> bool:
-    conn = get_connection()
-    try:
+    with pooled_connection() as conn:
         with conn:
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM documents WHERE source_id = %s", (source_id,))
                 return cur.rowcount > 0
-    finally:
-        conn.close()
