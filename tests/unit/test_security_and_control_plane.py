@@ -279,8 +279,11 @@ def test_cassette_key_includes_temperature_and_replay_only(monkeypatch, tmp_path
 
 
 def test_ssrf_url_validation():
-    fake_public_dns = lambda host, port: [(2, 1, 6, "", ("93.184.216.34", 443))]
-    fake_private_dns = lambda host, port: [(2, 1, 6, "", ("169.254.169.254", 443))]
+    def fake_public_dns(host, port):
+        return [(2, 1, 6, "", ("93.184.216.34", 443))]
+
+    def fake_private_dns(host, port):
+        return [(2, 1, 6, "", ("169.254.169.254", 443))]
 
     assert (
         validate_outbound_url(
