@@ -129,6 +129,25 @@ def test_tracing_fail_open() -> None:
     ] == rec["investigation_id"]
 
 
+def test_tracing_fail_open_attribute_error() -> None:
+    """AttributeError from tracing code (e.g., typo) must also be swallowed."""
+    service = _service()
+    actor = _actor()
+    rec = _run(service, actor, "k4")
+    trace, spans = tracing.TraceCollector().to_payload()
+
+    class BrokenStore:
+        def save_trace(self, *_a, **_k):
+            raise AttributeError("typo in tracing code")
+
+    service.store = BrokenStore()  # type: ignore[assignment]
+    service._persist_trace(actor, rec["investigation_id"], (trace, spans))
+    service.store = None  # type: ignore[assignment]
+    assert service.get_investigation(actor, rec["investigation_id"])[
+        "investigation_id"
+    ] == rec["investigation_id"]
+
+
 def test_cassette_span_sequence_deterministic() -> None:
     service = _service()
     actor = _actor()

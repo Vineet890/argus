@@ -18,4 +18,6 @@
 - Frontend: Trace view (vertical span tree, latency bars, provider chips, est. cost) and a cost-ledger card in System Status.
 
 ## Determinism
-- Cassette hits record `latency_ms=0.0` and zero tokens/cost; node/gateway span sequences are identical across cassette-mode runs (verified by `test_cassette_span_sequence_deterministic`). Evals and the regression gate are unaffected.
+- **Structural determinism**: in cassette mode, span sequences (name, kind, status, provider, model, trigger) are identical across runs; this is verified by `test_cassette_span_sequence_deterministic`. Cassette gateway spans record `latency_ms=0.0` and zero tokens/cost.
+- **Timings are intentionally non-deterministic**: node-span wall-clock latency varies with load and is excluded from the deterministic signature. Only the structure of the trace (which spans fire, in what order, with what outcomes) is reproducible for CI/offline evals.
+- Evals and the regression gate are unaffected by tracing; the deterministic signature is a verification-only invariant.

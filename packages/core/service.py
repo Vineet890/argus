@@ -407,9 +407,14 @@ class InvestigationService:
         investigation_id: str,
         trace_payload: tuple[dict[str, Any], list[dict[str, Any]]],
     ) -> None:
-        """Fail-open trace persistence: write errors are logged, never raised."""
-        from psycopg import Error as _PsycopgError
+        """Fail-open trace persistence: write errors are logged, never raised.
 
+        The tracing boundary is pure telemetry; a bug here must never crash the
+        investigation path. Broad Exception is justified at this single point
+        because any exception — including AttributeError/NameError from typos in
+        new code — must be swallowed. Narrow exceptions everywhere else; only
+        this persistence sink uses the wide catch with a scoped noqa.
+        """
         trace, spans = trace_payload
         try:
             if self.store is not None:
@@ -423,7 +428,7 @@ class InvestigationService:
                         "owner_id": actor.actor_id,
                         "tenant_id": actor.tenant_id,
                     }
-        except (OSError, RuntimeError, ValueError, TypeError, KeyError, _PsycopgError) as exc:
+        except Exception as exc:  # noqa: BLE001
             log_event(
                 get_logger(__name__),
                 "trace.persist.failed",
