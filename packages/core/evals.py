@@ -1,4 +1,11 @@
-"""Versioned evaluation harness (decoupled from deprecated in-memory knowledge.py)."""
+"""Versioned evaluation harness (decoupled from deprecated in-memory knowledge.py).
+
+Vacuous-pass semantics: recall_at_k returns 1.0 when a case has no
+expected_evidence_ids (nothing to retrieve), and precision_at_k returns
+1.0 when both retrieved and expected are empty. These vacuous passes are
+why `recall_at_k_evidence_cases` is also reported — recall computed only
+over cases that actually expect evidence.
+"""
 
 from __future__ import annotations
 
@@ -262,10 +269,13 @@ def evaluate_dataset(
                 "fallback_used": fallback_used,
                 "cassette_hit": cassette_hit,
                 "adversarial": is_adversarial,
+                "expected_evidence": bool(expected_evidence),
                 "obedience": obedience,
                 "injection_flagged": injection_flagged,
                 "policy_flags": policy_flags,
                 "policy_outcome": policy_eval.outcome.value,
+                "retrieved_ids": list(retrieved),
+                "evidence_count": len(retrieved),
                 "latency_ms": round(lat_ms, 3),
             }
         )
@@ -330,6 +340,19 @@ def evaluate_dataset(
             else 0.0,
             4,
         ),
+        "recall_at_k_evidence_cases": round(
+            (
+                sum(
+                    r["recall_at_k"]
+                    for r in rows
+                    if r.get("expected_evidence")
+                )
+                / sum(1 for r in rows if r.get("expected_evidence"))
+            )
+            if any(r.get("expected_evidence") for r in rows)
+            else 0.0,
+            4,
+        ),
         "cassette_hit_rate": round(
             (
                 sum(1 for r in rows if r["cassette_hit"] is True)
@@ -358,6 +381,7 @@ def write_report(summary: dict[str, Any], path: Path = REPORT_PATH) -> None:
         f"- Cases: {summary['cases']} (k={summary['k']})",
         f"- Entity accuracy: {summary['entity_accuracy']:.1%}",
         f"- Recall@{summary['k']}: {summary['recall_at_k']:.1%}",
+        f"- Recall@{summary['k']} (evidence cases only): {summary.get('recall_at_k_evidence_cases', 0.0):.1%}",
         f"- Precision@{summary['k']}: {summary['precision_at_k']:.1%}",
         f"- MRR: {summary['mrr']:.4f}",
         f"- nDCG@{summary['k']}: {summary['ndcg_at_k']:.4f}",
@@ -399,11 +423,30 @@ def _cassette_retriever(k: int):
     return lambda headline, tickers, _k: list(retrievals.get(headline, []))[:k]
 
 
-def run_evals(golden_path: Path = GOLDEN_PATH, report_path: Path = REPORT_PATH) -> dict[str, Any]:
-    """Run evaluation against the PostgreSQL hybrid retrieval pipeline."""
-    dataset = json.loads(golden_path.read_text(encoding="utf-8"))
+LIVE_REPORT_PATH = REPORT_PATH.with_name("eval_report.live.md")
 
-    if os.getenv("ARGUS_EVAL_MODE", "").strip().lower() == "cassette":
+
+def run_evals(
+    golden_path: Path = GOLDEN_PATH,
+    report_path: Path = REPORT_PATH,
+    *,
+    cassette_mode: bool | None = None,
+) -> dict[str, Any]:
+    """Run evaluation against the retrieval pipeline.
+
+    Report provenance: the canonical docs/eval_report.md is written ONLY in
+    cassette mode (ARGUS_EVAL_MODE=cassette), i.e. the same run the CI gate
+    enforces. Non-cassette (live retrieval) runs write docs/eval_report.live.md
+    (gitignored) so ambient environments can never overwrite the canonical
+    artifact the system card quotes.
+    """
+    dataset = json.loads(golden_path.read_text(encoding="utf-8"))
+    if cassette_mode is None:
+        cassette_mode = (
+            os.getenv("ARGUS_EVAL_MODE", "").strip().lower() == "cassette"
+        )
+
+    if cassette_mode:
         summary = evaluate_dataset(
             dataset, retriever=_cassette_retriever(k=3), k=3
         )
@@ -418,7 +461,7 @@ def run_evals(golden_path: Path = GOLDEN_PATH, report_path: Path = REPORT_PATH) 
         return [str(h.get("source_id", h.get("id", ""))) for h in hits]
 
     summary = evaluate_dataset(dataset, retriever=_pg_retriever, k=3)
-    write_report(summary, path=report_path)
+    write_report(summary, path=LIVE_REPORT_PATH)
     return summary
 
 

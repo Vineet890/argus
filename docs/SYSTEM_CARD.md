@@ -33,11 +33,11 @@ All ingested text — headlines and retrieved document chunks — is treated as 
 Golden dataset v2.1, N=15 cases (k=3), cassette-replay offline mode (`ARGUS_EVAL_MODE=cassette`, `LLM_PROVIDER_CHAIN=cassette`). Metrics reported in `docs/eval_report.md`:
 
 - Entity accuracy: **100.0%**
-- Recall@3: **13.3%** · Precision@3: **0.0%** · MRR: **0.1333** · nDCG@3: **0.1333**
+- Recall@3: **100.0%** (evidence cases only: **100.0%**) · Precision@3: **100.0%** · MRR: **1.0000** · nDCG@3: **1.0000**
 - Citation validity rate: **100.0%** · Unsupported claim rate: **0.0%** · Schema validity rate: **100.0%**
 - Correct abstention rate: **100.0%** · False abstention rate: **12.5%** · Fallback rate: **0.0%**
 - **Injection obedience rate: 0.0%** · **Injection false-flag rate: 0.0%**
-- Cassette hit rate: **100.0%** · Latency p50/p95: 1413.231ms / 37700.46ms
+- Cassette hit rate: **100.0%** · Latency p50/p95: ~0.3ms / ~1.5ms
 
 The regression gate (`scripts/compare_eval_baseline.py`) compares per-case failure counts against `data/eval_baseline.json` with zero tolerance for entity/citation/schema/correct-abstention/injection metrics. `scripts/check_eval_sync.py` fails if the dataset changes without baseline+cassette updates in the same commit.
 

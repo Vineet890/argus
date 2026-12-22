@@ -42,6 +42,17 @@ ONE_CASE_TOLERANCE = {
 GATED = ZERO_TOLERANCE | ONE_CASE_TOLERANCE
 
 
+def _case_passed(r: dict) -> bool:
+    """Per-case pass = all zero-tolerance checks plus abstain consistency."""
+    return bool(
+        r.get("entity_ok")
+        and r.get("citation_valid")
+        and r.get("schema_valid")
+        and not r.get("unsupported_claim")
+        and r.get("actual_abstain") == r.get("expected_abstain")
+    )
+
+
 def _failure_counts(rows: list[dict]) -> dict[str, int]:
     counts = {name: 0 for name in GATED}
     for r in rows:
@@ -103,6 +114,28 @@ def main() -> int:
         print(
             f"{status}: {metric}: {observed} failure(s) "
             f"(baseline {base.get(metric, 0)}, allowed {allowed})"
+        )
+
+    # Per-case continuity gate: any case that passed in the stored baseline
+    # must still pass. New cases absent from the map are not gated (they are
+    # covered by the aggregate metrics above).
+    case_pass_baseline = baseline.get("case_pass", {})
+    rows_by_id = {r["id"]: r for r in summary.get("results", [])}
+    continuity_failures: list[str] = []
+    for case_id, passed in case_pass_baseline.items():
+        if not passed:
+            continue
+        row = rows_by_id.get(case_id)
+        if row is None or not _case_passed(row):
+            continuity_failures.append(case_id)
+    if continuity_failures:
+        regressions.append(
+            "- per-case continuity: previously-passing case(s) now fail: "
+            + ", ".join(sorted(continuity_failures))
+        )
+        print(
+            "::error::Per-case continuity regression: "
+            + ", ".join(sorted(continuity_failures))
         )
 
     print(f"\nGolden dataset version: {summary.get('dataset_version')} ({cases} cases)")
