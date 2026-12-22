@@ -39,6 +39,8 @@ from packages.core.policy import DEFAULT_POLICY
 from packages.core.portfolio import Portfolio
 from packages.core.replay import exact_replay, re_evaluate
 from packages.core.severity import SeverityJudgment
+from packages.core import tracing
+from packages.core.logging_utils import get_logger, log_event
 from packages.core.tools import (
     GetDecisionSummaryArgs,
     GetInvestigationArgs,
@@ -80,6 +82,7 @@ class InvestigationService:
         self._approvals_by_key: dict[str, ApprovalAction] = {}
         self._replays: dict[str, list[ReplayRun]] = {}
         self._notes: dict[str, list[dict[str, Any]]] = {}
+        self._traces: dict[str, dict[str, Any]] = {}
         self._signing_key_id = signing_key_id or os.getenv("ARGUS_AUDIT_SIGNING_KEY_ID") or None
         self._signing_secret = signing_secret or os.getenv("ARGUS_AUDIT_SIGNING_KEY") or None
         self._checkpoints: list[AuditCheckpoint] = []
@@ -255,19 +258,20 @@ class InvestigationService:
                     else self._policies[self._active_policy_version]
                 )
 
-        report: RiskReport = run_investigation(
-            stored_event,
-            portfolio,
-            audit_log=None,
-            judgment=judgment,
-            evidence=evidence,
-            policy=policy,
-            price_snapshots=price_snapshots,
-            fx_snapshots=fx_snapshots,
-            allow_fixture_prices=allow_fixture_prices,
-            actor_id=actor.actor_id,
-            correlation_id=correlation_id,
-        )
+        with tracing.trace_scope() as collector:
+            report: RiskReport = run_investigation(
+                stored_event,
+                portfolio,
+                audit_log=None,
+                judgment=judgment,
+                evidence=evidence,
+                policy=policy,
+                price_snapshots=price_snapshots,
+                fx_snapshots=fx_snapshots,
+                allow_fixture_prices=allow_fixture_prices,
+                actor_id=actor.actor_id,
+                correlation_id=correlation_id,
+            )
 
         inv_id = str(uuid4())
         status = (
@@ -345,6 +349,10 @@ class InvestigationService:
             "output": report.model_dump(mode="json"),
             "agent_report": report.agent_report,
         }
+        collector.investigation_id = inv_id
+        collector.finish(status="ok")
+        trace_payload = collector.to_payload()
+
         cp_payload = {
             "investigation_id": inv_id,
             "status": status,
@@ -363,6 +371,7 @@ class InvestigationService:
                 checkpointer=self.checkpointer,
                 checkpoint_payload=cp_payload,
             )
+            self._persist_trace(actor, inv_id, trace_payload)
             return dict(record)
 
         # In-memory atomic commit with explicit rollback on audit/checkpoint failure.
@@ -389,7 +398,97 @@ class InvestigationService:
                 self._investigations.pop(inv_id, None)
                 self._investigations_by_key.pop(dedupe_key, None)
             raise
+        self._persist_trace(actor, inv_id, trace_payload)
         return dict(record)
+
+    def _persist_trace(
+        self,
+        actor: Actor,
+        investigation_id: str,
+        trace_payload: tuple[dict[str, Any], list[dict[str, Any]]],
+    ) -> None:
+        """Fail-open trace persistence: write errors are logged, never raised."""
+        from psycopg import Error as _PsycopgError
+
+        trace, spans = trace_payload
+        try:
+            if self.store is not None:
+                self.store.save_trace(trace, spans)
+            else:
+                with self._lock:
+                    self._traces[trace["trace_id"]] = {
+                        "trace": trace,
+                        "spans": spans,
+                        "investigation_id": investigation_id,
+                        "owner_id": actor.actor_id,
+                        "tenant_id": actor.tenant_id,
+                    }
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError, _PsycopgError) as exc:
+            log_event(
+                get_logger(__name__),
+                "trace.persist.failed",
+                investigation_id=investigation_id,
+                error=type(exc).__name__,
+            )
+
+    def get_trace(self, actor: Actor, investigation_id: str) -> dict[str, Any]:
+        """Return the trace for an investigation; viewer-scoped like get_investigation."""
+        self.get_investigation(actor, investigation_id)  # enforces scoping
+        if self.store is not None:
+            result = self.store.get_trace(investigation_id)
+        else:
+            with self._lock:
+                entry = next(
+                    (
+                        v
+                        for v in self._traces.values()
+                        if v["investigation_id"] == investigation_id
+                    ),
+                    None,
+                )
+            result = (
+                {"trace": entry["trace"], "spans": entry["spans"]}
+                if entry is not None
+                else None
+            )
+        if result is None:
+            raise KeyError(f"Trace for investigation {investigation_id!r} not found")
+        return result
+
+    def get_cost_summary(self, actor: Actor) -> dict[str, Any]:
+        """Estimated-cost aggregate scoped by the same ownership predicate as
+        list_investigations: admin sees all, analyst/approver see their tenant,
+        viewer sees only their own investigations."""
+        require_role(actor, Role.VIEWER)
+        if self.store is not None:
+            tenant_scope = None if actor.role == Role.ADMIN else actor.tenant_id
+            owner_scope = actor.actor_id if actor.role == Role.VIEWER else None
+            return self.store.trace_cost_summary(
+                tenant_id=tenant_scope, owner_id=owner_scope
+            )
+        with self._lock:
+            visible = [
+                v
+                for v in self._traces.values()
+                if actor.role == Role.ADMIN
+                or (
+                    v["tenant_id"] == actor.tenant_id
+                    and (actor.role != Role.VIEWER or v["owner_id"] == actor.actor_id)
+                )
+            ]
+        return {
+            "investigation_count": len(visible),
+            "total_tokens_in": sum(
+                int(v["trace"].get("total_tokens_in") or 0) for v in visible
+            ),
+            "total_tokens_out": sum(
+                int(v["trace"].get("total_tokens_out") or 0) for v in visible
+            ),
+            "total_cost_usd": round(
+                sum(float(v["trace"].get("total_cost_usd") or 0.0) for v in visible),
+                6,
+            ),
+        }
 
     def get_investigation(self, actor: Actor, investigation_id: str) -> dict[str, Any]:
         require_role(actor, Role.VIEWER)

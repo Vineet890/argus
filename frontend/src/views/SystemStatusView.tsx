@@ -4,11 +4,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Mono } from "@/components/Mono";
-import { AuditVerification, SystemStatus } from "@/api";
+import { AuditVerification, CostSummary, SystemStatus } from "@/api";
 
 interface Props {
   status: SystemStatus | null;
   audit: AuditVerification | null;
+  costs?: CostSummary | null;
   onRefresh: () => void;
   theme: "light" | "dark";
   onToggleTheme: () => void;
@@ -32,6 +33,7 @@ function StatusRow({
 export function SystemStatusView({
   status,
   audit,
+  costs,
   onRefresh,
   theme,
   onToggleTheme,
@@ -186,6 +188,30 @@ export function SystemStatusView({
           </CardContent>
         </Card>
       </div>
+
+      {costs && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">LLM Cost Ledger (est.)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-4 sm:grid-cols-4">
+              <StatusRow label="Investigations">
+                <Mono>{costs.investigation_count}</Mono>
+              </StatusRow>
+              <StatusRow label="Tokens in">
+                <Mono>{costs.total_tokens_in.toLocaleString()}</Mono>
+              </StatusRow>
+              <StatusRow label="Tokens out">
+                <Mono>{costs.total_tokens_out.toLocaleString()}</Mono>
+              </StatusRow>
+              <StatusRow label="Est. cost">
+                <Mono>${costs.total_cost_usd.toFixed(6)}</Mono>
+              </StatusRow>
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

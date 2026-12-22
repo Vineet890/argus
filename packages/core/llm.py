@@ -23,6 +23,7 @@ from dotenv import load_dotenv
 from packages.core.config import CASSETTE_PATH, get_settings
 from packages.core.logging_utils import get_logger, log_event, sanitize_log_text
 from packages.core.metrics import METRICS
+from packages.core import tracing
 from packages.core.net_security import (
     UnsafeURLError,
     fetch_allowlisted_bytes,
@@ -561,6 +562,12 @@ def complete_response(
                 }
             )
             METRICS.inc(f"llm.provider.{provider}.skipped")
+            collector = tracing.current()
+            if collector is not None:
+                collector.gateway_event(
+                    name="llm.provider_skipped",
+                    fields={"provider": provider, "reason": skip.reason},
+                )
             idx += 1
             continue
         except _ProviderAttemptError as exc:
@@ -579,6 +586,16 @@ def complete_response(
                 }
             )
             METRICS.inc(f"llm.provider.{provider}.error")
+            collector = tracing.current()
+            if collector is not None:
+                collector.gateway_attempt(
+                    provider=provider,
+                    model=prov_model,
+                    chain_index=idx,
+                    success=False,
+                    trigger=exc.trigger,
+                    latency_ms=attempt_ms,
+                )
             if idx + 1 < len(chain):
                 _emit_audit(
                     {
@@ -590,6 +607,16 @@ def complete_response(
                     }
                 )
                 METRICS.inc("llm.provider_switch.count")
+                if collector is not None:
+                    collector.gateway_event(
+                        name="llm.provider_switch",
+                        fields={
+                            "from_provider": provider,
+                            "to_provider": chain[idx + 1],
+                            "trigger": exc.trigger,
+                            "chain_index": idx + 1,
+                        },
+                    )
             idx += 1
             continue
 
@@ -611,6 +638,23 @@ def complete_response(
         METRICS.inc(f"llm.provider.{provider}.ok")
         METRICS.inc("llm.requests.ok")
         METRICS.observe_ms("llm.latency_ms", latency_ms)
+        collector = tracing.current()
+        if collector is not None:
+            tokens_in = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
+            tokens_out = int(
+                usage.get("completion_tokens") or usage.get("output_tokens") or 0
+            )
+            collector.gateway_attempt(
+                provider=provider,
+                model=prov_model,
+                chain_index=idx,
+                success=True,
+                trigger=None,
+                latency_ms=attempt_ms,
+                cassette_hit=cassette_hit,
+                tokens_in=tokens_in,
+                tokens_out=tokens_out,
+            )
         log_event(
             logger,
             "llm.complete.ok",

@@ -79,6 +79,49 @@ export interface AuditVerification {
   checkpoint_verified: boolean | null;
 }
 
+export interface TraceSpan {
+  span_id: string;
+  parent_span_id: string | null;
+  trace_id: string;
+  name: string;
+  kind: "node" | "gateway";
+  started_at: string;
+  finished_at: string | null;
+  latency_ms: number | null;
+  status: string;
+  error_message: string | null;
+  tokens_in: number;
+  tokens_out: number;
+  estimated_cost_usd: number;
+  provider: string | null;
+  model: string | null;
+  trigger: string | null;
+  attributes: Record<string, unknown>;
+}
+
+export interface TraceResult {
+  trace: {
+    trace_id: string;
+    investigation_id: string;
+    started_at: string;
+    finished_at: string | null;
+    total_latency_ms: number | null;
+    status: string;
+    total_tokens_in: number;
+    total_tokens_out: number;
+    total_cost_usd: number;
+    error_message: string | null;
+  };
+  spans: TraceSpan[];
+}
+
+export interface CostSummary {
+  investigation_count: number;
+  total_tokens_in: number;
+  total_tokens_out: number;
+  total_cost_usd: number;
+}
+
 export interface SystemStatus {
   service: string;
   version: string;
@@ -93,8 +136,10 @@ export interface SystemStatus {
 import {
   DEMO_ACTOR,
   DEMO_AUDIT_VERIFICATION,
+  DEMO_COSTS,
   DEMO_INVESTIGATIONS,
   DEMO_SYSTEM_STATUS,
+  DEMO_TRACE,
 } from "./demo_data";
 
 const API_BASE = "/api";
@@ -205,6 +250,16 @@ export class ApiClient {
     if (path === "/audit/verify") {
       return DEMO_AUDIT_VERIFICATION as T;
     }
+    const traceMatch = path.match(/^\/investigations\/([^/]+)\/trace$/);
+    if (traceMatch && method === "GET") {
+      const id = decodeURIComponent(traceMatch[1]);
+      const trace = DEMO_TRACE[id];
+      if (trace) return trace as T;
+      throw new Error(`No demo trace for ${id}`);
+    }
+    if (path === "/system/costs") {
+      return DEMO_COSTS as T;
+    }
     if (path === "/system/status") {
       return DEMO_SYSTEM_STATUS as T;
     }
@@ -241,6 +296,16 @@ export class ApiClient {
 
   getInvestigation(id: string) {
     return this.request<InvestigationRecord>(`/investigations/${encodeURIComponent(id)}`);
+  }
+
+  getTrace(id: string) {
+    return this.request<TraceResult>(
+      `/investigations/${encodeURIComponent(id)}/trace`
+    );
+  }
+
+  getCosts() {
+    return this.request<CostSummary>("/system/costs");
   }
 
   submitApproval(

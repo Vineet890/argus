@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Activity, ListChecks, Moon, ShieldCheck, Sun } from "lucide-react";
 
-import { Actor, AuditVerification, InvestigationRecord, SystemStatus, api } from "./api";
+import { Actor, AuditVerification, CostSummary, InvestigationRecord, SystemStatus, api } from "./api";
 import { Alert, AlertDescription } from "./components/ui/alert";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
@@ -11,12 +11,13 @@ import { Separator } from "./components/ui/separator";
 import { InvestigationDetailView } from "./views/InvestigationDetailView";
 import { InvestigationsView } from "./views/InvestigationsView";
 import { SystemStatusView } from "./views/SystemStatusView";
+import { TraceView } from "./views/TraceView";
 
 const DISCLAIMER =
   "Decision-support demonstration — not a trading or investment instruction.";
 const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
 
-type View = "list" | "detail" | "system";
+type View = "list" | "detail" | "system" | "trace";
 
 function useTheme(): ["light" | "dark", () => void] {
   const [theme, setTheme] = useState<"light" | "dark">(() => {
@@ -45,22 +46,26 @@ export default function App() {
 
   const [items, setItems] = useState<InvestigationRecord[]>([]);
   const [selected, setSelected] = useState<InvestigationRecord | null>(null);
+  const [traceInvestigationId, setTraceInvestigationId] = useState<string | null>(null);
   const [audit, setAudit] = useState<AuditVerification | null>(null);
   const [status, setStatus] = useState<SystemStatus | null>(null);
+  const [costs, setCosts] = useState<CostSummary | null>(null);
 
   const [headline, setHeadline] = useState(
     "Apple faces new supply chain sanctions"
   );
 
   const refreshAll = useCallback(async () => {
-    const [invRes, auditRes, sysRes] = await Promise.all([
+    const [invRes, auditRes, sysRes, costRes] = await Promise.all([
       api.listInvestigations(),
       api.verifyAudit(),
       api.systemStatus(),
+      api.getCosts(),
     ]);
     setItems(invRes.items);
     setAudit(auditRes);
     setStatus(sysRes);
+    setCosts(costRes);
   }, []);
 
   async function handleLogin(e: FormEvent) {
@@ -315,6 +320,17 @@ export default function App() {
               onBack={() => setView("list")}
               onApproval={handleApproval}
               onReplay={handleReplay}
+              onShowTrace={() => {
+                setTraceInvestigationId(selected.investigation_id);
+                setView("trace");
+              }}
+            />
+          )}
+
+          {view === "trace" && traceInvestigationId && (
+            <TraceView
+              investigationId={traceInvestigationId}
+              onBack={() => setView("detail")}
             />
           )}
 
@@ -322,6 +338,7 @@ export default function App() {
             <SystemStatusView
               status={status}
               audit={audit}
+              costs={costs}
               onRefresh={refreshAll}
               theme={theme}
               onToggleTheme={toggleTheme}

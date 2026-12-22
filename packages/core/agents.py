@@ -30,6 +30,7 @@ from packages.core.policy import DEFAULT_POLICY, evaluate_policy
 from packages.core.portfolio import Portfolio, compute_consequence, stress_test
 from packages.core.retrieve import retrieve_evidence
 from packages.core.severity import SeverityJudgment, judge_severity
+from packages.core import tracing
 
 GRAPH_VERSION = "argus-graph-v2"
 
@@ -68,6 +69,11 @@ def _check_step_budget(state: InvestigationState) -> int:
 
 
 def news_scout(state: InvestigationState) -> dict:
+    with tracing.node_span("scout"):
+        return _news_scout_impl(state)
+
+
+def _news_scout_impl(state: InvestigationState) -> dict:
     step = _check_step_budget(state)
     event = state["event"]
     resolution = resolve_entities_detailed(event.headline)
@@ -138,6 +144,11 @@ def news_scout(state: InvestigationState) -> dict:
 
 
 def quant_agent(state: InvestigationState) -> dict:
+    with tracing.node_span("quant"):
+        return _quant_agent_impl(state)
+
+
+def _quant_agent_impl(state: InvestigationState) -> dict:
     step = _check_step_budget(state)
     event = state["event"]
     portfolio = state["portfolio"]
@@ -225,6 +236,11 @@ def quant_agent(state: InvestigationState) -> dict:
 
 
 def critic_agent(state: InvestigationState) -> dict:
+    with tracing.node_span("critic"):
+        return _critic_agent_impl(state)
+
+
+def _critic_agent_impl(state: InvestigationState) -> dict:
     step = _check_step_budget(state)
     policy = state.get("policy") or DEFAULT_POLICY
     judgment = state.get("judgment")

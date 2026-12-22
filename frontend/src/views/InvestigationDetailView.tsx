@@ -19,6 +19,7 @@ interface Props {
     reason: string
   ) => void;
   onReplay: (mode: "exact" | "re_evaluate") => void;
+  onShowTrace?: () => void;
 }
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
@@ -35,6 +36,7 @@ export function InvestigationDetailView({
   onBack,
   onApproval,
   onReplay,
+  onShowTrace,
 }: Props) {
   const [reason, setReason] = useState("");
   const canApprove = actor.role === "approver" || actor.role === "admin";
@@ -52,7 +54,12 @@ export function InvestigationDetailView({
           </h2>
           <Mono className="text-muted-foreground">{inv.investigation_id}</Mono>
         </div>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          {onShowTrace && (
+            <Button variant="outline" size="sm" onClick={onShowTrace}>
+              Trace
+            </Button>
+          )}
           <OutcomeBadge outcome={inv.outcome} className="text-xs" />
         </div>
       </div>

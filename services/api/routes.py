@@ -294,6 +294,21 @@ def get_investigation(
         raise HTTPException(status_code=404, detail=str(exc))
 
 
+@router.get("/investigations/{investigation_id}/trace")
+def get_investigation_trace(
+    investigation_id: str,
+    request: Request,
+    actor: Actor = Depends(get_current_actor),
+) -> dict:
+    service = _get_service(request)
+    try:
+        return service.get_trace(actor, investigation_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
 @router.get("/investigations/{investigation_id}/evidence")
 def get_investigation_evidence(
     investigation_id: str,
@@ -579,6 +594,15 @@ def system_metrics(
         return METRICS.snapshot()
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc))
+
+
+@router.get("/system/costs")
+def system_costs(
+    request: Request,
+    actor: Actor = Depends(get_current_actor),
+) -> dict:
+    service = _get_service(request)
+    return service.get_cost_summary(actor)
 
 
 @router.get("/system/status")

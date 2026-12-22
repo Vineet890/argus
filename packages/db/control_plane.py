@@ -1032,3 +1032,124 @@ class PostgresControlPlaneStore:
             signature=row[4],
             created_at=row[5].isoformat() if isinstance(row[5], datetime) else str(row[5]),
         )
+
+    # --- Agent-run traces (WORM, append-only) ---
+
+    def save_trace(self, trace: dict, spans: list[dict]) -> None:
+        with pooled_connection() as conn:
+            with conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        INSERT INTO traces (
+                            trace_id, investigation_id, started_at, finished_at,
+                            total_latency_ms, status, total_tokens_in,
+                            total_tokens_out, total_cost_usd, error_message
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            trace["trace_id"],
+                            trace["investigation_id"],
+                            trace["started_at"],
+                            trace.get("finished_at"),
+                            trace.get("total_latency_ms"),
+                            trace["status"],
+                            trace.get("total_tokens_in", 0),
+                            trace.get("total_tokens_out", 0),
+                            trace.get("total_cost_usd", 0.0),
+                            trace.get("error_message"),
+                        ),
+                    )
+                    for span in spans:
+                        cur.execute(
+                            """
+                            INSERT INTO spans (
+                                span_id, parent_span_id, trace_id, name, kind,
+                                started_at, finished_at, latency_ms, status,
+                                error_message, tokens_in, tokens_out,
+                                estimated_cost_usd, provider, model, trigger,
+                                attributes
+                            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                                      %s, %s, %s, %s, %s, %s, %s)
+                            """,
+                            (
+                                span["span_id"],
+                                span.get("parent_span_id"),
+                                span["trace_id"],
+                                span["name"],
+                                span["kind"],
+                                span["started_at"],
+                                span.get("finished_at"),
+                                span.get("latency_ms"),
+                                span["status"],
+                                span.get("error_message"),
+                                span.get("tokens_in", 0),
+                                span.get("tokens_out", 0),
+                                span.get("estimated_cost_usd", 0.0),
+                                span.get("provider"),
+                                span.get("model"),
+                                span.get("trigger"),
+                                Jsonb(span.get("attributes") or {}),
+                            ),
+                        )
+
+    def get_trace(self, investigation_id: str) -> dict | None:
+        with pooled_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT * FROM traces WHERE investigation_id = %s "
+                    "ORDER BY started_at DESC LIMIT 1",
+                    (investigation_id,),
+                )
+                trow = cur.fetchone()
+                if trow is None:
+                    return None
+                cols = [d.name for d in cur.description]
+                trace = dict(zip(cols, trow))
+                cur.execute(
+                    "SELECT * FROM spans WHERE trace_id = %s ORDER BY started_at",
+                    (trace["trace_id"],),
+                )
+                scols = [d.name for d in cur.description]
+                spans = [dict(zip(scols, r)) for r in cur.fetchall()]
+        for row in (trace, *spans):
+            for k, v in list(row.items()):
+                if hasattr(v, "isoformat"):
+                    row[k] = v.isoformat()
+                elif isinstance(v, float) and k == "total_cost_usd":
+                    row[k] = float(v)
+        return {"trace": trace, "spans": spans}
+
+    def trace_cost_summary(
+        self, *, tenant_id: str | None, owner_id: str | None
+    ) -> dict:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if tenant_id is not None:
+            clauses.append("i.tenant_id = %s")
+            params.append(tenant_id)
+        if owner_id is not None:
+            clauses.append("i.owner_id = %s")
+            params.append(owner_id)
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        with pooled_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""
+                    SELECT COUNT(DISTINCT t.trace_id) AS n,
+                           COALESCE(SUM(t.total_tokens_in), 0) AS tin,
+                           COALESCE(SUM(t.total_tokens_out), 0) AS tout,
+                           COALESCE(SUM(t.total_cost_usd), 0) AS cost
+                    FROM traces t
+                    JOIN investigations i ON i.investigation_id = t.investigation_id
+                    {where}
+                    """,
+                    params,
+                )
+                row = cur.fetchone()
+        return {
+            "investigation_count": int(row[0] or 0),
+            "total_tokens_in": int(row[1] or 0),
+            "total_tokens_out": int(row[2] or 0),
+            "total_cost_usd": round(float(row[3] or 0.0), 6),
+        }

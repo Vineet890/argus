@@ -17,7 +17,7 @@
 - Correct abstention rate: 100.0%
 - False abstention rate: 0.0%
 - Fallback rate: 0.0%
-- Latency p50 / p95: 0.108ms / 0.435ms
+- Latency p50 / p95: 0.261ms / 1.424ms
 
 | Case | Category | Entity | Recall@K | MRR | Citation OK | Abstain | Policy |
 |---|---|---:|---:|---:|---:|---:|---|
