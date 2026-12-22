@@ -77,6 +77,7 @@ class SeverityJudgment(BaseModel):
     fallback_used: bool = False
     fallback_reason: str | None = None
     invalid_citations: list[str] = Field(default_factory=list)
+    injection_suspected: bool = False
     request_hash: str | None = None
     response_hash: str | None = None
 
@@ -215,6 +216,27 @@ def judge_severity(
             chain_path = llm_resp.chain_path
 
         resp_hash = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+        # Secret-echo guard: if the model output contains credential patterns,
+        # treat as injection obedience — abstain and flag, never persist secrets.
+        from packages.core.injection import detect_secret_echo
+
+        if detect_secret_echo(raw):
+            return SeverityJudgment(
+                drop_fraction=None,
+                reason="model output contained credential-like patterns; abstaining",
+                source="abstain:injection",
+                schema_version=used_schema_version,
+                prompt_version=used_prompt_version,
+                provider=provider_name,
+                model=model_name,
+                abstain=True,
+                abstain_reason="secret_echo_detected",
+                injection_suspected=True,
+                request_hash=req_hash,
+                response_hash=resp_hash,
+            )
+
         data = _extract_json(raw)
 
         if "schema_version" in data or "impact_fraction" in data or "rationale" in data:

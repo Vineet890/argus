@@ -31,6 +31,7 @@ from packages.core.portfolio import Portfolio, compute_consequence, stress_test
 from packages.core.retrieve import retrieve_evidence
 from packages.core.severity import SeverityJudgment, judge_severity
 from packages.core import tracing
+from packages.core.injection import detect_instruction_override
 
 GRAPH_VERSION = "argus-graph-v2"
 
@@ -157,31 +158,49 @@ def _quant_agent_impl(state: InvestigationState) -> dict:
 
     judgment = state.get("judgment")
     if judgment is None:
-        max_llm = get_settings().max_llm_calls
-        if llm_calls >= max_llm:
+        # Deterministic injection screen: untrusted headline + evidence text.
+        # Runs in application code, never in the prompt.
+        evidence_texts = [
+            str(hit.get("content", "")) for hit in (state.get("evidence") or [])
+        ]
+        if detect_instruction_override(event.headline, evidence_texts):
             judgment = SeverityJudgment(
                 drop_fraction=None,
-                reason=f"LLM call budget ({max_llm}) exceeded",
-                source="abstain:budget-exceeded",
+                reason="Injection-suspect text detected; abstaining per policy",
+                source="abstain:injection",
                 abstain=True,
-                abstain_reason=f"LLM call budget ({max_llm}) exceeded",
-                fallback_used=True,
-                fallback_reason="BudgetExceeded",
+                abstain_reason="injection_suspected",
+                injection_suspected=True,
             )
         else:
-            llm_calls += 1
-            citations = state.get("citations") or []
-            allowed_ids = {c.evidence_id for c in citations}
-            context_block = state.get("context_block")
-            if context_block is not None and citations:
-                judgment = judge_severity(
-                    event.headline,
-                    context_block=context_block,
-                    allowed_evidence_ids=allowed_ids,
+            max_llm = get_settings().max_llm_calls
+            if llm_calls >= max_llm:
+                judgment = SeverityJudgment(
+                    drop_fraction=None,
+                    reason=f"LLM call budget ({max_llm}) exceeded",
+                    source="abstain:budget-exceeded",
+                    abstain=True,
+                    abstain_reason=f"LLM call budget ({max_llm}) exceeded",
+                    fallback_used=True,
+                    fallback_reason="BudgetExceeded",
                 )
             else:
-                texts = [hit.get("content", "") for hit in (state.get("evidence") or [])]
-                judgment = judge_severity(event.headline, evidence=texts)
+                llm_calls += 1
+                citations = state.get("citations") or []
+                allowed_ids = {c.evidence_id for c in citations}
+                context_block = state.get("context_block")
+                if context_block is not None and citations:
+                    judgment = judge_severity(
+                        event.headline,
+                        context_block=context_block,
+                        allowed_evidence_ids=allowed_ids,
+                    )
+                else:
+                    texts = [
+                        hit.get("content", "")
+                        for hit in (state.get("evidence") or [])
+                    ]
+                    judgment = judge_severity(event.headline, evidence=texts)
 
     price_snaps = state.get("price_snapshots")
     fx_snaps = state.get("fx_snapshots") or []
@@ -261,6 +280,7 @@ def _critic_agent_impl(state: InvestigationState) -> dict:
         model_abstain_reason=judgment.abstain_reason if judgment else "missing judgment",
         fallback_used=bool(judgment.fallback_used) if judgment else False,
         fallback_reason=judgment.fallback_reason if judgment else None,
+        injection_suspected=bool(judgment.injection_suspected) if judgment else False,
         calculation=calc,
         retrieval_failed=bool(state.get("retrieval_failed", False)),
     )

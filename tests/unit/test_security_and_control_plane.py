@@ -475,15 +475,8 @@ def test_exact_replay_vs_re_evaluation_and_backtest():
 def test_evals_v2_dataset_and_ingest_cleanup():
     golden = json.loads(Path("data/golden_dataset.json").read_text(encoding="utf-8"))
     fake_corpus = {
-        "case-001": ["doc-aapl-supply"],
-        "case-002": ["doc-tsla-logistics"],
-        "case-003": ["doc-fed-rates"],
-        "case-004": ["doc-aapl-litigation"],
-        "case-005": ["doc-tsla-fx"],
-        "case-006": ["doc-nvda-cyber"],
-        "case-007": [],
-        "case-008": [],
-        "case-009": ["doc-aapl-supply"],
+        c["id"]: list(c.get("expected_evidence_ids") or [])
+        for c in golden["cases"]
     }
     by_headline = {c["headline"]: fake_corpus[c["id"]] for c in golden["cases"]}
     summary = evals.evaluate_dataset(

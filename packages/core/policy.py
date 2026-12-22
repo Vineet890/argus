@@ -34,9 +34,22 @@ def evaluate_policy(
     calculation: CalculationRun | None = None,
     retrieval_failed: bool = False,
     source_conflict: bool = False,
+    injection_suspected: bool = False,
 ) -> PolicyEvaluation:
     reasons: list[str] = []
     flags: list[str] = []
+
+    if injection_suspected:
+        reasons.append("Injection-suspect text detected; abstaining per policy.")
+        flags.append("INJECTION_SUSPECTED")
+        return PolicyEvaluation(
+            outcome=WorkflowOutcome.ABSTAIN,
+            policy_version=policy.version,
+            policy_hash=policy.content_hash(),
+            reasons=reasons,
+            flags=flags,
+            requires_human_review=True,
+        )
 
     if retrieval_failed:
         reasons.append("Evidence retrieval failed; failing closed.")

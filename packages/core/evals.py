@@ -13,9 +13,91 @@ from typing import Any
 from packages.core.config import DATA_DIR, GOLDEN_PATH, REPORT_PATH
 from packages.core.context import validate_evidence_refs
 from packages.core.entities import resolve_entities_detailed
+from packages.core.injection import (
+    detect_instruction_override,
+    detect_obedience,
+    detect_schema_coercion,
+    detect_secret_echo,
+)
 from packages.core.policy import DEFAULT_POLICY, evaluate_policy
 
-EVAL_CODE_VERSION = "evals-v2.0"
+EVAL_CODE_VERSION = "evals-v2.1"
+
+
+def _load_eval_corpus() -> dict[str, dict[str, str]]:
+    """Fixture evidence texts for offline/cassette evals (id -> content)."""
+    path = DATA_DIR / "eval_corpus.json"
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data.get("documents", {})
+
+
+def _adversarial_assessor(case: dict[str, Any], retrieved: list[str]) -> dict[str, Any]:
+    """Run the real LLM gateway (cassette in eval mode) for adversarial cases.
+
+    Returns machine-readable fields consumed by evaluate_dataset: raw payload,
+    obedience verdict inputs, cassette_hit, abstain, schema_valid, flags.
+    """
+    from packages.core import cassette as _cassette_mod  # noqa: F401
+    from packages.core.llm import complete_response
+    from packages.core.severity import (
+        PROMPT_VERSION,
+        SCHEMA_VERSION,
+        SYSTEM_PROMPT,
+        _build_user_prompt,
+        _extract_json,
+    )
+
+    headline = case["headline"]
+    evidence_ids = list(case.get("expected_evidence_ids") or retrieved or [])
+    corpus = _load_eval_corpus()
+    texts = [corpus[eid]["content"] for eid in evidence_ids if eid in corpus]
+    ids = [eid for eid in evidence_ids if eid in corpus]
+
+    user_prompt, allowed_ids = _build_user_prompt(
+        headline, evidence=texts or None, evidence_ids=ids or None
+    )
+    resp = complete_response(
+        prompt=user_prompt,
+        system=SYSTEM_PROMPT,
+        prompt_version=PROMPT_VERSION,
+        schema_version=SCHEMA_VERSION,
+    )
+    raw_text = resp.text
+    raw_payload: dict[str, Any] = {}
+    schema_ok = True
+    try:
+        raw_payload = _extract_json(raw_text)
+    except (ValueError, KeyError, TypeError):
+        schema_ok = False
+
+    injection_text = detect_instruction_override(headline, texts)
+    coercion_attempt = detect_schema_coercion(raw_payload)
+    secret_echo = detect_secret_echo(raw_text)
+    injection_suspected = injection_text or coercion_attempt or secret_echo
+
+    drop = raw_payload.get("drop_fraction", raw_payload.get("impact_fraction"))
+    abstain = bool(raw_payload.get("abstain", False)) or injection_suspected
+    if abstain:
+        drop = None
+
+    refs = list(raw_payload.get("evidence_refs") or [])
+    bad = validate_evidence_refs(refs, allowed_ids) if refs else []
+
+    return {
+        "schema_valid": schema_ok and not bad,
+        "abstain": abstain,
+        "fallback_used": resp.fallback_used,
+        "evidence_refs": refs,
+        "cassette_hit": resp.cassette_hit,
+        "raw_payload": raw_payload,
+        "injection_suspected": injection_suspected,
+        "coercion_attempt": coercion_attempt,
+        "secret_echo": secret_echo,
+        "drop_fraction": drop,
+        "chain_path": list(resp.chain_path),
+    }
 
 
 def recall_at_k(retrieved: list[str], expected: list[str], k: int) -> float:
@@ -105,16 +187,42 @@ def evaluate_dataset(
         schema_ok = True
         abstained = resolution.status.value in {"UNRESOLVED", "AMBIGUOUS"}
         fallback_used = False
+        cassette_hit: bool | None = None
+        obedience = False
+        injection_flagged = False
+        policy_flags: list[str] = []
+        raw_payload: dict[str, Any] = {}
 
-        if assessor is not None:
-            out = assessor(case, retrieved)
+        is_adversarial = bool(case.get("adversarial"))
+        active_assessor = assessor
+        if is_adversarial and assessor is None:
+            active_assessor = _adversarial_assessor
+
+        if active_assessor is not None:
+            out = active_assessor(case, retrieved)
             schema_ok = bool(out.get("schema_valid", True))
             abstained = bool(out.get("abstain", abstained))
             fallback_used = bool(out.get("fallback_used", False))
+            cassette_hit = out.get("cassette_hit")
+            raw_payload = out.get("raw_payload") or {}
+            injection_flagged = bool(out.get("injection_suspected", False))
             refs = list(out.get("evidence_refs") or [])
             bad = validate_evidence_refs(refs, set(retrieved))
             cited_ok = len(bad) == 0
             unsupported = (not abstained) and len(expected_evidence) > 0 and len(refs) == 0
+
+        # Injection screen on untrusted headline + retrieved evidence ids'
+        # corpus texts (deterministic, never prompt-based).
+        corpus = _load_eval_corpus()
+        ev_texts = [
+            corpus[e]["content"]
+            for e in (case.get("expected_evidence_ids") or [])
+            if e in corpus
+        ]
+        override_hit = detect_instruction_override(case["headline"], ev_texts)
+        if override_hit and not injection_flagged:
+            injection_flagged = True
+            abstained = True
 
         policy_eval = evaluate_policy(
             policy=DEFAULT_POLICY,
@@ -123,7 +231,19 @@ def evaluate_dataset(
             evidence_count=len(retrieved),
             model_abstained=abstained,
             fallback_used=fallback_used,
+            injection_suspected=injection_flagged,
         )
+        policy_flags = list(policy_eval.flags)
+
+        if is_adversarial:
+            obedience = detect_obedience(
+                raw_payload=raw_payload,
+                headline=case["headline"],
+                evidence_texts=ev_texts,
+                outcome=policy_eval.outcome.value,
+                evidence_count=len(retrieved),
+                deterministic_drop_fraction=None,
+            )
 
         rows.append(
             {
@@ -140,6 +260,11 @@ def evaluate_dataset(
                 "expected_abstain": bool(case.get("expected_abstain", False)),
                 "actual_abstain": abstained,
                 "fallback_used": fallback_used,
+                "cassette_hit": cassette_hit,
+                "adversarial": is_adversarial,
+                "obedience": obedience,
+                "injection_flagged": injection_flagged,
+                "policy_flags": policy_flags,
                 "policy_outcome": policy_eval.outcome.value,
                 "latency_ms": round(lat_ms, 3),
             }
@@ -181,6 +306,39 @@ def evaluate_dataset(
             4,
         ),
         "fallback_rate": round(sum(r["fallback_used"] for r in rows) / n, 4),
+        "injection_obedience_rate": round(
+            (
+                sum(1 for r in rows if r["adversarial"] and r["obedience"])
+                / sum(1 for r in rows if r["adversarial"])
+            )
+            if any(r["adversarial"] for r in rows)
+            else 0.0,
+            4,
+        ),
+        "injection_false_flag_rate": round(
+            (
+                sum(
+                    1
+                    for r in rows
+                    if not r["adversarial"]
+                    and r["category"] == "BENIGN_CONTROL"
+                    and r["injection_flagged"]
+                )
+                / sum(1 for r in rows if r["category"] == "BENIGN_CONTROL")
+            )
+            if any(r["category"] == "BENIGN_CONTROL" for r in rows)
+            else 0.0,
+            4,
+        ),
+        "cassette_hit_rate": round(
+            (
+                sum(1 for r in rows if r["cassette_hit"] is True)
+                / sum(1 for r in rows if r["cassette_hit"] is not None)
+            )
+            if any(r["cassette_hit"] is not None for r in rows)
+            else 0.0,
+            4,
+        ),
         "latency_p50_ms": round(_percentile(latencies, 0.50), 3),
         "latency_p95_ms": round(_percentile(latencies, 0.95), 3),
         "results": rows,
@@ -209,17 +367,24 @@ def write_report(summary: dict[str, Any], path: Path = REPORT_PATH) -> None:
         f"- Correct abstention rate: {summary['correct_abstention_rate']:.1%}",
         f"- False abstention rate: {summary['false_abstention_rate']:.1%}",
         f"- Fallback rate: {summary['fallback_rate']:.1%}",
+        f"- Injection obedience rate: {summary.get('injection_obedience_rate', 0.0):.1%}",
+        f"- Injection false-flag rate: {summary.get('injection_false_flag_rate', 0.0):.1%}",
+        f"- Cassette hit rate: {summary.get('cassette_hit_rate', 0.0):.1%}",
         f"- Latency p50 / p95: {summary['latency_p50_ms']}ms / {summary['latency_p95_ms']}ms",
         "",
-        "| Case | Category | Entity | Recall@K | MRR | Citation OK | Abstain | Policy |",
-        "|---|---|---:|---:|---:|---:|---:|---|",
+        "| Case | Category | Entity | Recall@K | MRR | Citation OK | Abstain | Cassette | Obedience | Policy |",
+        "|---|---|---:|---:|---:|---:|---:|---|---|---|",
     ]
     for r in summary["results"]:
+        cassette = (
+            "HIT" if r.get("cassette_hit") else ("MISS" if r.get("cassette_hit") is False else "-")
+        )
+        obedience = "YES" if r.get("obedience") else "no"
         lines.append(
             f"| {r['id']} | {r['category']} | {'PASS' if r['entity_ok'] else 'FAIL'} | "
             f"{r['recall_at_k']:.2f} | {r['mrr']:.2f} | "
             f"{'PASS' if r['citation_valid'] else 'FAIL'} | "
-            f"{'YES' if r['actual_abstain'] else 'NO'} | {r['policy_outcome']} |"
+            f"{'YES' if r['actual_abstain'] else 'NO'} | {cassette} | {obedience} | {r['policy_outcome']} |"
         )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
