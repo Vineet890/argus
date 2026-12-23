@@ -83,8 +83,8 @@ class InvestigationService:
         self._replays: dict[str, list[ReplayRun]] = {}
         self._notes: dict[str, list[dict[str, Any]]] = {}
         self._traces: dict[str, dict[str, Any]] = {}
-        self._signing_key_id = signing_key_id or os.getenv("ARGUS_AUDIT_SIGNING_KEY_ID") or None
-        self._signing_secret = signing_secret or os.getenv("ARGUS_AUDIT_SIGNING_KEY") or None
+        self._signing_key_id = signing_key_id or os.getenv("VERIDICT_AUDIT_SIGNING_KEY_ID") or None
+        self._signing_secret = signing_secret or os.getenv("VERIDICT_AUDIT_SIGNING_KEY") or None
         self._checkpoints: list[AuditCheckpoint] = []
         self.jobs = JobManager(store=self.store, max_workers=1)
         from packages.core.llm import register_llm_audit_hook
@@ -134,7 +134,7 @@ class InvestigationService:
             audit_log=PostgresAuditStore(),
             checkpointer=PostgresWorkflowCheckpointer(),
             default_policy=default_policy,
-            signing_key_id=signing_key_id or os.getenv("ARGUS_AUDIT_SIGNING_KEY_ID") or "env-key-1",
+            signing_key_id=signing_key_id or os.getenv("VERIDICT_AUDIT_SIGNING_KEY_ID") or "env-key-1",
             signing_secret=signing_secret,
         )
 

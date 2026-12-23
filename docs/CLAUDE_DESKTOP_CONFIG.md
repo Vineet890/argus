@@ -1,6 +1,6 @@
-# Attaching ARGUS MCP Server to Claude Desktop
+# Attaching VERIDICT MCP Server to Claude Desktop
 
-The ARGUS MCP server runs over local stdio, defaults to the least-privilege
+The VERIDICT MCP server runs over local stdio, defaults to the least-privilege
 `viewer` role, and exposes only read-only tools (`list_open_investigations`,
 `get_investigation_by_id`, `verify_audit_chain`, `search_evidence`,
 `get_decision_summary`). It never exposes approval, policy, audit-write,
@@ -21,16 +21,16 @@ Windows: `%APPDATA%\Claude\claude_desktop_config.json`):
 ```json
 {
   "mcpServers": {
-    "argus-viewer": {
+    "veridict-viewer": {
       "command": "uv",
       "args": ["run", "python", "-m", "services.mcp.server"],
-      "cwd": "C:\\Users\\Vineet Kumar\\argus",
+      "cwd": "C:\\Users\\Vineet Kumar\\veridict",
       "env": {
-        "ARGUS_ENV": "development",
-        "ARGUS_MCP_ACTOR_ID": "claude-desktop-viewer",
-        "ARGUS_MCP_ROLE": "viewer",
-        "ARGUS_MCP_TENANT_ID": "default",
-        "DATABASE_URL": "postgresql://argus_runtime:REPLACE_WITH_RUNTIME_PASSWORD@127.0.0.1:5432/argus"
+        "VERIDICT_ENV": "development",
+        "VERIDICT_MCP_ACTOR_ID": "claude-desktop-viewer",
+        "VERIDICT_MCP_ROLE": "viewer",
+        "VERIDICT_MCP_TENANT_ID": "default",
+        "DATABASE_URL": "postgresql://veridict_runtime:REPLACE_WITH_RUNTIME_PASSWORD@127.0.0.1:5432/veridict"
       }
     }
   }
@@ -38,14 +38,14 @@ Windows: `%APPDATA%\Claude\claude_desktop_config.json`):
 ```
 
 Adjust `cwd` to your checkout path and `DATABASE_URL` to your runtime role.
-`ARGUS_MCP_ROLE` may be `viewer` (default), `analyst`, `approver`, or `admin`;
+`VERIDICT_MCP_ROLE` may be `viewer` (default), `analyst`, `approver`, or `admin`;
 keep `viewer` unless you need write tools (`submit_event`,
 `replay_historical_decision`).
 
 ## Verify
 
 1. Restart Claude Desktop.
-2. Open the MCP/tools panel — `argus-viewer` should connect and list the
+2. Open the MCP/tools panel — `veridict-viewer` should connect and list the
    viewer-scoped tools.
 3. Call `verify_audit_chain` — expect `{"valid": true, ...}`.
 

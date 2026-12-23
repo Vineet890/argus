@@ -70,8 +70,8 @@ def test_oidc_jwt_validation_pkce_redirect_and_saml():
     )
     cfg = OidcConfig(
         issuer="https://idp.example.com",
-        audience="argus-api",
-        allowed_redirect_uris=("https://argus.example.com/callback",),
+        audience="veridict-api",
+        allowed_redirect_uris=("https://veridict.example.com/callback",),
         group_role_map={"risk-approvers": Role.APPROVER},
     )
     provider = OidcIdentityProvider(cfg, {"k1": pub_pem})
@@ -83,7 +83,7 @@ def test_oidc_jwt_validation_pkce_redirect_and_saml():
         {
             "sub": "u-123",
             "iss": "https://idp.example.com",
-            "aud": "argus-api",
+            "aud": "veridict-api",
             "iat": now - 10,
             "exp": now + 300,
             "tenant_id": "t-ent",
@@ -95,16 +95,16 @@ def test_oidc_jwt_validation_pkce_redirect_and_saml():
     assert claims.tenant_id == "t-ent"
 
     # Expired, wrong issuer, wrong audience, bad kid all fail closed.
-    expired = _sign_rs256_jwt(priv, "k1", {"sub": "u", "iss": "https://idp.example.com", "aud": "argus-api", "iat": now - 600, "exp": now - 120})
+    expired = _sign_rs256_jwt(priv, "k1", {"sub": "u", "iss": "https://idp.example.com", "aud": "veridict-api", "iat": now - 600, "exp": now - 120})
     with pytest.raises(IdentityError, match="expired"):
         provider.validate_id_token(expired, now_ts=now)
-    wrong_iss = _sign_rs256_jwt(priv, "k1", {"sub": "u", "iss": "https://evil.example", "aud": "argus-api", "iat": now, "exp": now + 300})
+    wrong_iss = _sign_rs256_jwt(priv, "k1", {"sub": "u", "iss": "https://evil.example", "aud": "veridict-api", "iat": now, "exp": now + 300})
     with pytest.raises(IdentityError, match="issuer"):
         provider.validate_id_token(wrong_iss, now_ts=now)
     wrong_aud = _sign_rs256_jwt(priv, "k1", {"sub": "u", "iss": "https://idp.example.com", "aud": "other-app", "iat": now, "exp": now + 300})
     with pytest.raises(IdentityError, match="audience"):
         provider.validate_id_token(wrong_aud, now_ts=now)
-    bad_kid = _sign_rs256_jwt(priv, "unknown", {"sub": "u", "iss": "https://idp.example.com", "aud": "argus-api", "iat": now, "exp": now + 300})
+    bad_kid = _sign_rs256_jwt(priv, "unknown", {"sub": "u", "iss": "https://idp.example.com", "aud": "veridict-api", "iat": now, "exp": now + 300})
     with pytest.raises(IdentityError, match="kid"):
         provider.validate_id_token(bad_kid, now_ts=now)
 
@@ -112,7 +112,7 @@ def test_oidc_jwt_validation_pkce_redirect_and_saml():
     verifier, challenge = generate_pkce_pair()
     assert verify_pkce(verifier, challenge) is True
     assert verify_pkce("wrong", challenge) is False
-    assert validate_redirect_uri("https://argus.example.com/callback", cfg.allowed_redirect_uris)
+    assert validate_redirect_uri("https://veridict.example.com/callback", cfg.allowed_redirect_uris)
     with pytest.raises(IdentityError):
         validate_redirect_uri("https://evil.example/cb", cfg.allowed_redirect_uris)
 

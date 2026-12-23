@@ -1,4 +1,4 @@
-"""Strict Pydantic v2 domain contracts for ARGUS trust boundaries."""
+"""Strict Pydantic v2 domain contracts for VERIDICT trust boundaries."""
 
 from __future__ import annotations
 

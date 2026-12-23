@@ -234,7 +234,7 @@ export const DEMO_INVESTIGATIONS: InvestigationRecord[] = [
 ];
 
 export const DEMO_SYSTEM_STATUS: SystemStatus = {
-  service: "argus-api",
+  service: "veridict-api",
   version: "0.1.0",
   env: "development",
   active_policy_version: "v1.2.0",

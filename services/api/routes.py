@@ -1,4 +1,4 @@
-"""Authenticated, RBAC-enforced FastAPI routes for ARGUS."""
+"""Authenticated, RBAC-enforced FastAPI routes for VERIDICT."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from packages.core.service import InvestigationService
 
 router = APIRouter()
 
-SESSION_COOKIE = "argus_session"
+SESSION_COOKIE = "veridict_session"
 _MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -616,7 +616,7 @@ def system_status(
     settings = _get_settings(request)
     require_role(actor, Role.VIEWER)
     return {
-        "service": "argus",
+        "service": "veridict",
         "version": "0.2.0",
         "env": settings.env,
         "active_policy_version": service.active_policy.version,

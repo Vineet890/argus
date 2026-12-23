@@ -21,7 +21,7 @@ type View = "list" | "detail" | "system" | "trace";
 
 function useTheme(): ["light" | "dark", () => void] {
   const [theme, setTheme] = useState<"light" | "dark">(() => {
-    const saved = localStorage.getItem("argus-theme");
+    const saved = localStorage.getItem("veridict-theme");
     if (saved === "light" || saved === "dark") return saved;
     return window.matchMedia("(prefers-color-scheme: dark)").matches
       ? "dark"
@@ -29,7 +29,7 @@ function useTheme(): ["light" | "dark", () => void] {
   });
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
-    localStorage.setItem("argus-theme", theme);
+    localStorage.setItem("veridict-theme", theme);
   }, [theme]);
   return [theme, () => setTheme((t) => (t === "dark" ? "light" : "dark"))];
 }
@@ -186,7 +186,7 @@ export default function App() {
         <div className="flex items-center gap-3">
           <ShieldCheck className="size-7 text-primary" />
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">ARGUS</h1>
+            <h1 className="text-2xl font-bold tracking-tight">VERIDICT</h1>
             <p className="text-xs text-muted-foreground">
               Evidence-First Financial Risk Control Plane
             </p>

@@ -63,7 +63,7 @@ class JsonLogFormatter(logging.Formatter):
             "logger": record.name,
             "message": sanitize_log_text(record.getMessage(), max_length=1000),
         }
-        extra_fields = getattr(record, "argus_fields", None)
+        extra_fields = getattr(record, "veridict_fields", None)
         if isinstance(extra_fields, dict):
             payload.update(redact_mapping(extra_fields))
         return json.dumps(payload, sort_keys=True, ensure_ascii=True, default=str)
@@ -81,4 +81,4 @@ def get_logger(name: str) -> logging.Logger:
 
 
 def log_event(logger: logging.Logger, message: str, **fields: Any) -> None:
-    logger.info(message, extra={"argus_fields": fields})
+    logger.info(message, extra={"veridict_fields": fields})

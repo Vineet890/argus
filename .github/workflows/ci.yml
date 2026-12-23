@@ -1,4 +1,4 @@
-name: ARGUS CI
+name: VERIDICT CI
 
 on:
   push:
@@ -47,11 +47,11 @@ jobs:
           uv run python scripts/check_eval_sync.py "$BASE"
       - name: Run evals offline against golden dataset (cassette mode)
         env:
-          ARGUS_EVAL_MODE: cassette
+          VERIDICT_EVAL_MODE: cassette
         run: uv run python -m packages.core.evals
       - name: Compare metrics against baseline (case-count gates)
         env:
-          ARGUS_EVAL_MODE: cassette
+          VERIDICT_EVAL_MODE: cassette
         run: uv run python scripts/compare_eval_baseline.py
       - name: Upload eval report artifact
         uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
@@ -103,11 +103,11 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Build API container image
-        run: docker build -t argus-api:ci .
+        run: docker build -t veridict-api:ci .
       - name: Container image vulnerability scan (Trivy)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: argus-api:ci
+          image-ref: veridict-api:ci
           severity: HIGH,CRITICAL
           # Fail on all fixable HIGH/CRITICAL CVEs; ignore upstream-unfixed Debian 13 OS advisories.
           ignore-unfixed: true
@@ -115,11 +115,11 @@ jobs:
       - name: Generate CycloneDX SBOM (Trivy)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: argus-api:ci
+          image-ref: veridict-api:ci
           format: cyclonedx
-          output: argus-sbom.cdx.json
+          output: veridict-sbom.cdx.json
       - name: Upload SBOM artifact
         uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
         with:
-          name: argus-cyclonedx-sbom
-          path: argus-sbom.cdx.json
+          name: veridict-cyclonedx-sbom
+          path: veridict-sbom.cdx.json

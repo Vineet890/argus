@@ -1,10 +1,10 @@
-# ARGUS — Incident Response Runbook
+# VERIDICT — Incident Response Runbook
 
 > **Decision-support demonstration — not a trading or investment instruction.**
 
 ## 1. Suspected Secret / API Key Exposure
-1. Immediately revoke and rotate the affected credential (`GROQ_API_KEY`, `LLM_FALLBACK_API_KEY`, `DATABASE_URL` password, `ARGUS_SESSION_SECRET`, or signing key).
-2. For compromised `argus_runtime` DB credentials: rotate via `MIGRATION_DATABASE_URL` using `ALTER ROLE argus_runtime WITH PASSWORD '...'`, update `.env` / secret manager, restart API.
+1. Immediately revoke and rotate the affected credential (`GROQ_API_KEY`, `LLM_FALLBACK_API_KEY`, `DATABASE_URL` password, `VERIDICT_SESSION_SECRET`, or signing key).
+2. For compromised `veridict_runtime` DB credentials: rotate via `MIGRATION_DATABASE_URL` using `ALTER ROLE veridict_runtime WITH PASSWORD '...'`, update `.env` / secret manager, restart API.
 3. For compromised session signing/cookie security: `UPDATE auth_sessions SET revoked = TRUE;` forces immediate global re-authentication.
 4. Preserve logs and audit records; run `gitleaks` on repository history.
 
@@ -21,5 +21,5 @@
 
 ## 4. Database Outage / Unhealthy `/ready`
 1. Check `GET /health` (liveness) vs `GET /ready` (DB readiness `503`).
-2. Check `docker ps` / `docker stats argus-db` (verify container not OOM-killed under `896 MiB` limit).
+2. Check `docker ps` / `docker stats veridict-db` (verify container not OOM-killed under `896 MiB` limit).
 3. Restore service without `docker compose down -v`.

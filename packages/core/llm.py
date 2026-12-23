@@ -33,7 +33,7 @@ from packages.core.net_security import (
 
 load_dotenv()
 
-logger = get_logger("argus.llm")
+logger = get_logger("veridict.llm")
 
 GROQ_ALLOWED_HOSTS = frozenset({"api.groq.com"})
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"

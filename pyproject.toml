@@ -1,5 +1,5 @@
 [project]
-name = "argus"
+name = "veridict"
 version = "0.1.0"
 description = "Agentic Risk & Surveillance Control Plane"
 requires-python = ">=3.11"

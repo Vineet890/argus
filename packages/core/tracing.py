@@ -282,7 +282,7 @@ class TraceCollector:
 
 
 _current: ContextVar[TraceCollector | None] = ContextVar(
-    "argus_trace_collector", default=None
+    "veridict_trace_collector", default=None
 )
 
 

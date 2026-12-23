@@ -1,4 +1,4 @@
-"""Narrow source-adapter interfaces for ARGUS."""
+"""Narrow source-adapter interfaces for VERIDICT."""
 
 from __future__ import annotations
 

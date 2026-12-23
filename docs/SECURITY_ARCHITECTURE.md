@@ -1,4 +1,4 @@
-# ARGUS — Security Architecture
+# VERIDICT — Security Architecture
 
 > **Decision-support demonstration — not a trading or investment instruction.**
 
@@ -22,6 +22,6 @@ AI (`packages/core/severity.py`, `agents.py`) may interpret untrusted text and p
    - `defusedxml==0.7.1` + `DOCTYPE`/`ENTITY` rejection for RSS feeds.
    - Static `ToolRegistry` forbids shell/SQL/FS/URL/approval/policy/audit/trading tools. Stdio MCP defaults to `viewer`, validates JSON-RPC `id`/method strictly, caps output bytes, and redacts secrets.
 4. **Database & Audit (`migrations/0001`–`0005`, `packages/db/`, `packages/core/audit.py`, `checkpoint_export.py`)**:
-   - Runtime role `argus_runtime` (`argus_app`, non-superuser, no DDL, no audit mutation).
+   - Runtime role `veridict_runtime` (`veridict_app`, non-superuser, no DDL, no audit mutation).
    - Atomic single-transaction bundles for investigations, approvals, and replays.
    - Tamper-evident SHA-256 hash chain + Ed25519 asymmetric checkpoint signing (plus legacy HMAC-SHA256) exported externally.

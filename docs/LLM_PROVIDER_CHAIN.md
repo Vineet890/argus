@@ -50,7 +50,7 @@ Known providers missing required env keys are **skipped** with an
 
 ### Cassette-only modes
 
-`ARGUS_EVAL_MODE=cassette` or `ARGUS_ENV=test` require
+`VERIDICT_EVAL_MODE=cassette` or `VERIDICT_ENV=test` require
 `LLM_PROVIDER_CHAIN=cassette` exactly; anything else is a startup error.
 Development is never restricted.
 

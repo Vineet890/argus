@@ -1,4 +1,4 @@
-# ARGUS — Final Enterprise Readiness Report
+# VERIDICT — Final Enterprise Readiness Report
 
 > **Decision-support demonstration — not a trading or investment instruction.**
 > Date: **2026-12-20** (Windows 11, Intel i5-13500H, 16 GB RAM, 512 GB SSD, Python `3.13.7`, Node `v24.14.0`, Docker `29.10.1`, PostgreSQL 17 + `pgvector 1.0.0`).
@@ -10,7 +10,7 @@
 
 | Classification | Status | Basis |
 |---|---|---|
-| **LOCALLY BACKEND COMPLETE** | **YES** | **130 / 130 Python tests passed**, additive migrations `0001`–`0006` applied cleanly and idempotently, `argus_runtime` least privilege verified (even `schema_migrations` denied!), atomic Postgres bundles + rollback verified, Ed25519 signing/rotation/revocation & AES-256-GCM envelope encryption verified, WORM adapter verified, `JobManager` lease/fencing/reclaim/dead-letter verified, enterprise IAM (OIDC/PKCE/TOTP/step-up/lockout/dual-control/SCIM) interfaces & tests verified, `bandit` **`0H/0M`**, `ruff --select F401,BLE001,B017` clean, `pip-audit` `0` vulns, `npm audit` `0` vulns, `npm ci && npm run build` passed. |
+| **LOCALLY BACKEND COMPLETE** | **YES** | **130 / 130 Python tests passed**, additive migrations `0001`–`0006` applied cleanly and idempotently, `veridict_runtime` least privilege verified (even `schema_migrations` denied!), atomic Postgres bundles + rollback verified, Ed25519 signing/rotation/revocation & AES-256-GCM envelope encryption verified, WORM adapter verified, `JobManager` lease/fencing/reclaim/dead-letter verified, enterprise IAM (OIDC/PKCE/TOTP/step-up/lockout/dual-control/SCIM) interfaces & tests verified, `bandit` **`0H/0M`**, `ruff --select F401,BLE001,B017` clean, `pip-audit` `0` vulns, `npm audit` `0` vulns, `npm ci && npm run build` passed. |
 | **CI VERIFIED** | **NO** | `.github/workflows/ci.yml` configured (pinned SHAs, `gitleaks`, `ruff`, `bandit`, `pip-audit`, `npm audit`, `trivy`, CycloneDX SBOM artifact upload), **not yet run remotely** (`gh` CLI absent; changes uncommitted/unpushed). |
 | **PRODUCTION READY** | **NO** | External enterprise prerequisites remain **BLOCKED**: live OIDC/SAML IdP, HSM/KMS-backed Ed25519 signing keys, off-host S3 Object Lock Compliance Mode WORM bucket, WAL/PITR automated encrypted backups + DR drill, licensed market/FX feeds, LLM vendor DPA/retention review, staging OWASP ZAP DAST, and independent penetration testing. |
 
@@ -20,8 +20,8 @@
 
 | Check | Exact Result |
 |---|---|
-| Migrations `0001`–`0006` on live `argus` DB | `['0006_enterprise_foundation']` applied; re-run `[]`. |
-| Main DB integrity check | `runtime=('argus_runtime', 'argus_runtime') docs=3 chunks=158 audit_events=0 migrations=6` (`schema_migrations` returned `InsufficientPrivilege` for `argus_runtime`). |
+| Migrations `0001`–`0006` on live `veridict` DB | `['0006_enterprise_foundation']` applied; re-run `[]`. |
+| Main DB integrity check | `runtime=('veridict_runtime', 'veridict_runtime') docs=3 chunks=158 audit_events=0 migrations=6` (`schema_migrations` returned `InsufficientPrivilege` for `veridict_runtime`). |
 | Core + Enterprise offline tests (`61`) | **61 passed, 14 deselected in `7.10s`** |
 | API + Hardening + Targeted + Security Regression (`55`) | **55 passed in `15.88s`** |
 | Live PostgreSQL + Cached Model Integration (`14`) | **14 passed, 116 deselected in `68.73s`** |
@@ -31,7 +31,7 @@
 | `uvx pip-audit` *(prior run, deps unchanged)* | **`No known vulnerabilities found`** |
 | `npm audit` *(prior run, lockfile unchanged)* | **0 vulnerabilities** |
 | Real process restart E2E *(prior `verify_left4_e2e.py`)* | `MIGRATIONS_0001_TO_0005_OK`, `DENIED_DELETE_JOBS`, `READY_ENDPOINT_OK`, `ASYNC_JOB_DONE: SUCCEEDED`, `ED25519_AND_RESTART_OK: valid=True count=4 cp_verified=True` |
-| Local laptop resource footprint *(prior measured)* | App idle `97.71 MB` RSS → post-ML `736.97 MB` → `4×16` load `738.25 MB`; `argus-db` `75–83 MiB / 896 MiB`, `1.0 CPU`, `64 PIDs`. Zero Redis/Kafka/local LLM added. |
+| Local laptop resource footprint *(prior measured)* | App idle `97.71 MB` RSS → post-ML `736.97 MB` → `4×16` load `738.25 MB`; `veridict-db` `75–83 MiB / 896 MiB`, `1.0 CPU`, `64 PIDs`. Zero Redis/Kafka/local LLM added. |
 
 ---
 
@@ -60,4 +60,4 @@ All 11 required deliverables created alongside earlier reports:
 1. Review diffs and push logical commits (`P0`/`P1`/`P2`) to trigger GitHub Actions (`gitleaks`, `ruff`, `bandit`, `pip-audit`, `npm audit`, `trivy`, CycloneDX SBOM).
 2. Wire live cloud infrastructure in staging/production: OIDC/SAML IdP + MFA, KMS/HSM Ed25519 signing, separate-account S3 Object Lock Compliance Mode WORM bucket, encrypted WAL/PITR automated backups + DR drill, licensed market/FX feeds, and LLM vendor DPA.
 3. Run OWASP ZAP DAST against staging and commission an independent penetration test before commercial production claims.
-4. Keep `argus` foundational architecture frozen (`docs/SECURITY_CHANGE_CONTROL.md`) and build new premium financial intelligence features on top of these established boundaries.
+4. Keep `veridict` foundational architecture frozen (`docs/SECURITY_CHANGE_CONTROL.md`) and build new premium financial intelligence features on top of these established boundaries.

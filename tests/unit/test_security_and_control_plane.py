@@ -1,4 +1,4 @@
-"""Comprehensive offline tests for ARGUS security boundaries and new modules."""
+"""Comprehensive offline tests for VERIDICT security boundaries and new modules."""
 
 from __future__ import annotations
 
@@ -396,7 +396,7 @@ def test_tool_registry_and_mcp_server_least_privilege():
         registry=registry,
         actor=viewer,
     )
-    assert init_reply is not None and init_reply["result"]["serverInfo"]["name"] == "argus-mcp"
+    assert init_reply is not None and init_reply["result"]["serverInfo"]["name"] == "veridict-mcp"
     call_reply = handle_rpc_request(
         {
             "jsonrpc": "2.0",

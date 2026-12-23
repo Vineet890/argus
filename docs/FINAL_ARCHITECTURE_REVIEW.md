@@ -1,4 +1,4 @@
-# ARGUS — Independent Principal Architecture & Security Review
+# VERIDICT — Independent Principal Architecture & Security Review
 
 > **Decision-support demonstration — not a trading or investment instruction.**
 > Review date: **2026-12-20** (Windows 11, Intel i5-13500H, 16 GB RAM, 512 GB SSD, Python `3.13.7`, Node `v24.14.0`, Docker `29.10.1`, PostgreSQL 17 + `pgvector 1.0.0`).
@@ -10,7 +10,7 @@
 
 **Verdict: READY FOR CONTROLLED DEMO / PORTFOLIO SHOWCASE — NOT ENTERPRISE PRODUCTION-READY.**
 
-ARGUS cleanly enforces its core invariant (LLM interprets untrusted text; deterministic `Decimal` code owns math, policy, RBAC, approvals, and append-only audit records) and passes all 81 automated tests, live non-superuser DB denials, fresh backup/restore, and real OS process restart E2E. However, **1 High** and **6 Medium** architecture/security findings plus unexecuted remote CI scanners (`gitleaks`, `trivy`) and external immutable checkpoint hosting remain before any real production deployment.
+VERIDICT cleanly enforces its core invariant (LLM interprets untrusted text; deterministic `Decimal` code owns math, policy, RBAC, approvals, and append-only audit records) and passes all 81 automated tests, live non-superuser DB denials, fresh backup/restore, and real OS process restart E2E. However, **1 High** and **6 Medium** architecture/security findings plus unexecuted remote CI scanners (`gitleaks`, `trivy`) and external immutable checkpoint hosting remain before any real production deployment.
 
 ---
 
@@ -23,11 +23,11 @@ ARGUS cleanly enforces its core invariant (LLM interprets untrusted text; determ
 | **M-2** | **MEDIUM** | `packages/data/news.py:5, 59` | Bandit **`B314` (Medium, CWE-20)** & **`B405` (Low)**: uses `xml.etree.ElementTree.fromstring` on external RSS XML. Partially mitigated by rejecting `<!ENTITY`/`<!DOCTYPE`, but stdlib XML is still discouraged for untrusted input. | Replace with `defusedxml.ElementTree.fromstring`. |
 | **M-3** | **MEDIUM** | `packages/core/service.py:209–276` | **Non-atomic cross-store write**: `run_investigation(...)` appends `investigation.completed` to `PostgresAuditStore` *before* `store.save_investigation(...)` and `checkpointer.save(...)`. A failure in `save_investigation` leaves an orphaned audit event with no investigation row. | Wrap `save_investigation` + `audit_log.append(..., conn=conn)` in one PostgreSQL transaction (or use an outbox/compensating `investigation.failed` event). |
 | **M-4** | **MEDIUM** | `packages/core/severity.py:161`, `packages/db/control_plane.py:282–297` | `severity.py` calls legacy `complete()` rather than `complete_response()`, losing actual fallback provider/model/usage metadata. `control_plane.py` writes placeholder `provider="gateway"` and `model_id=severity_source`, omitting `request_hash`, `response_hash`, and `cassette_key`. | Switch `severity.py` to `complete_response()` and persist real provider, model, hashes, and fallback metadata in `model_assessments`. |
-| **M-5** | **MEDIUM** | `packages/core/audit.py`, `packages/core/checkpoint_export.py` | Signed checkpoints currently use **symmetric HMAC-SHA256** (`ARGUS_AUDIT_SIGNING_KEY`), meaning any verifier needs the same secret that can forge checkpoints, and local JSONL export sits on the same host. | Transition to **Ed25519 asymmetric signing** with external private-key management and WORM off-host storage (see Section 4). |
+| **M-5** | **MEDIUM** | `packages/core/audit.py`, `packages/core/checkpoint_export.py` | Signed checkpoints currently use **symmetric HMAC-SHA256** (`VERIDICT_AUDIT_SIGNING_KEY`), meaning any verifier needs the same secret that can forge checkpoints, and local JSONL export sits on the same host. | Transition to **Ed25519 asymmetric signing** with external private-key management and WORM off-host storage (see Section 4). |
 | **M-6** | **MEDIUM** | Cold-start path (`embeddings.py`, `reranker.py`, `agents.py`) | Real cold `POST /investigations` timed out once at `60s` when host RAM was `13.01/15.7 GB` and succeeded on re-run in **`36.9s`**. Lazy loading saves idle RAM (`97.71 MB`) but creates noticeable first-request latency under laptop memory pressure. | Keep lazy loading on laptops; in server deployments warm models once at deploy time or set explicit client timeouts / async job polling if cold latency violates UX SLOs. |
 | **L-1** | **LOW** | `services/api/routes.py:169–175, 408–418` | `POST /auth/logout` clears the session cookie without CSRF validation (minor logout-CSRF DoS). `GET /audit/verify` triggers a full streaming chain scan per call (mitigated by `60/min` rate limit). | Validate CSRF header on cookie-authenticated logout; cache latest verified head + incremental tail verification for large audit logs. |
 | **L-2** | **LOW** | `packages/core/llm.py:30, 376` | `list_models()` uses raw `httpx.get(GROQ_MODELS_URL, ...)` without a response byte cap. `OPENAI_COMPAT_URLS` is unused. | Stream and cap response bytes in `list_models()`; remove `OPENAI_COMPAT_URLS`. |
-| **L-3** | **LOW** | `packages/core/auth.py:249–254`, `docker-compose.yml:10` | `require_tenant_access()` has an empty `if` block (`pass`) for `VIEWER` owner scoping (within-tenant viewers see all tenant investigations). `docker-compose.yml` uses `${POSTGRES_PASSWORD:-}` so existing `argus_pgdata` restarts without duplication; fresh volumes require a password in `.env`. | Tighten owner check if private books are needed; use a separate `docker-compose.prod.yml` requiring `POSTGRES_PASSWORD:?`. |
+| **L-3** | **LOW** | `packages/core/auth.py:249–254`, `docker-compose.yml:10` | `require_tenant_access()` has an empty `if` block (`pass`) for `VIEWER` owner scoping (within-tenant viewers see all tenant investigations). `docker-compose.yml` uses `${POSTGRES_PASSWORD:-}` so existing `veridict_pgdata` restarts without duplication; fresh volumes require a password in `.env`. | Tighten owner check if private books are needed; use a separate `docker-compose.prod.yml` requiring `POSTGRES_PASSWORD:?`. |
 | **L-4** | **LOW** | Repo-wide (Ruff) | Ruff reported **137 errors** (`96` auto-fixable): `39 FURB157`, `33 SIM117`, `21 UP017`, `15 B008` (FastAPI `Depends`/`Query` defaults), `4 BLE001`, `4 UP037`, `4 TRY004`, `4 UP012`, `4 I001`, `3 F401` (`news.py:datetime`, `control_plane.py:json`, `test_security_and_control_plane.py:AuthService`), `2 B017`, `2 UP035`, `2 PYI041`. | Clean up the 3 unused imports, narrow the 4 `BLE001` catches (`agents.py:128`, `auth.py:74,84`, `routes.py:403`), and run `ruff check --fix` in a dedicated formatting commit. |
 | **I-1** | **INFO** | `packages/core/knowledge.py`, `packages/core/retrieval.py` | Deprecated in-memory prototypes remain solely for `tests/unit/test_retrieval.py`. | Remove once prototype test is retired or moved. |
 | **I-2** | **INFO** | `tests/unit/` + `services/api/security.py` | In `packages/core/net_security.py`, passing a custom `httpx.Client` (test-injection path) bypasses `PinnedIpBackend`. All production callers pass `client=None`. | Keep production callers on `client=None` and document test-only parameter. |
@@ -47,7 +47,7 @@ ARGUS cleanly enforces its core invariant (LLM interprets untrusted text; determ
 
 **RBAC / Tenant / Session / CSRF / Password / MCP review:**
 - **Tenant isolation & IDOR**: All investigation endpoints (`/investigations/{id}`, `/evidence`, `/notes`, `/approvals`, `/replay`) enforce `require_tenant_access` (`403` cross-tenant verified). Client `idempotency_key` values are tenant-namespaced. `GET /audit/events` is `ADMIN`-only.
-- **Sessions & CSRF**: Hashed SHA-256 tokens stored in Postgres `auth_sessions`; plaintext never persisted. Revocation verified across OS restart. Cookie flags: `HttpOnly; Max-Age=3600; Path=/; SameSite=lax` (`Secure` enabled when `ARGUS_ENV=production`). Cookie-authenticated mutations require `X-CSRF-Token`.
+- **Sessions & CSRF**: Hashed SHA-256 tokens stored in Postgres `auth_sessions`; plaintext never persisted. Revocation verified across OS restart. Cookie flags: `HttpOnly; Max-Age=3600; Path=/; SameSite=lax` (`Secure` enabled when `VERIDICT_ENV=production`). Cookie-authenticated mutations require `X-CSRF-Token`.
 - **Passwords**: `argon2-cffi==25.1.0` locked in `uv.lock`; `$argon2id$` verified in Postgres; production fails startup closed if `argon2-cffi` is absent.
 - **MCP**: Stdio-only JSON-RPC 2.0, defaults to `viewer`, reuses `ToolRegistry` RBAC + Pydantic `extra="forbid"`, blocks forbidden tool names (`execute_sql`, `run_shell`, `approve_decision`, `mutate_policy`, `place_order`, etc.).
 
@@ -55,7 +55,7 @@ ARGUS cleanly enforces its core invariant (LLM interprets untrusted text; determ
 
 ## 4. HMAC → Ed25519 Checkpoint Transition Requirements
 
-Current design uses **HMAC-SHA256** (`ARGUS_AUDIT_SIGNING_KEY` read from env, appended to local JSONL). Because HMAC is symmetric, any verifier holding the key can also forge checkpoints.
+Current design uses **HMAC-SHA256** (`VERIDICT_AUDIT_SIGNING_KEY` read from env, appended to local JSONL). Because HMAC is symmetric, any verifier holding the key can also forge checkpoints.
 
 **Production transition requirements:**
 1. **Asymmetric algorithm**: Replace HMAC-SHA256 with **Ed25519** (`cryptography` library or KMS asymmetric signing) signing canonical payload `f"{version}|{sequence}|{record_hash}|{key_id}|{occurred_at_utc}"`.
@@ -82,18 +82,18 @@ Current design uses **HMAC-SHA256** (`ARGUS_AUDIT_SIGNING_KEY` read from env, ap
 ## 6. Post-Migration Backup, Runtime Role, Load Metrics & Test Runs
 
 ### Fresh Post-Migration Backup & Clean Restore (`0001`–`0004`)
-- Backup: `argus_post_mig_0004.dump` (`477,932` bytes via `pg_dump -Fc`).
-- Clean restore into `argus_post_restore_test`: **`tables=22, docs=3, chunks=158, migrations=4`** (temp DB dropped cleanly).
+- Backup: `veridict_post_mig_0004.dump` (`477,932` bytes via `pg_dump -Fc`).
+- Clean restore into `veridict_post_restore_test`: **`tables=22, docs=3, chunks=158, migrations=4`** (temp DB dropped cleanly).
 
-### Live Runtime DB Role Verification (`argus_runtime` on main `argus` DB)
-- `IDENTITY`: `('argus_runtime', 'argus_runtime')`
+### Live Runtime DB Role Verification (`veridict_runtime` on main `veridict` DB)
+- `IDENTITY`: `('veridict_runtime', 'veridict_runtime')`
 - `PRIV_FLAGS`: `(False, False, False, False)` (`rolsuper`, `rolcreatedb`, `rolcreaterole`, `rolbypassrls`)
 - `READ_MAIN_DB`: `docs=3 chunks=158`
 - **All 9 prohibited operations returned `InsufficientPrivilege`**: `CREATE_ROLE`, `CREATE_TABLE`, `ALTER_TABLE`, `DELETE_AUDIT`, `UPDATE_AUDIT`, `TRUNCATE_AUDIT`, `DELETE_INV`, `UPDATE_POLICY`, `DELETE_APPROVAL`.
 
-### Combined App Tree (`worker_pid=28060`) + `argus-db` Measurements (16 GB RAM Laptop)
+### Combined App Tree (`worker_pid=28060`) + `veridict-db` Measurements (16 GB RAM Laptop)
 
-| Stage | App Tree RSS | App CPU | `argus-db` CPU / Mem / PIDs | Host RAM | Notes |
+| Stage | App Tree RSS | App CPU | `veridict-db` CPU / Mem / PIDs | Host RAM | Notes |
 |---|---:|---:|---|---|---|
 | Idle (after `/health`, no ML) | `97.71 MB` | `2.55 s` | `0.00%` / `75.46 MiB / 896 MiB` / `7` | `13.05 / 15.7 GB` | Zero models loaded |
 | After cold full investigation | `736.97 MB` | `16.72 s` | `0.06%` / `76.14 MiB / 896 MiB` / `7` | `13.13 / 15.7 GB` | `36.9s` cold (`NO_ESCALATION`, loss `$40.00`) |

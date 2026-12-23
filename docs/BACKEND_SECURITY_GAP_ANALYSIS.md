@@ -1,4 +1,4 @@
-# ARGUS — Backend & Security Gap Analysis (Phase 0)
+# VERIDICT — Backend & Security Gap Analysis (Phase 0)
 
 > **Date:** 2026-12-20 | **Scope:** Full repository reconnaissance against `tests/left4.md` Parts A–I.
 > **Note:** `PROJECT_STATUS.md` does not exist in this repository; status is derived directly from live source files and prior verification reports.
@@ -32,11 +32,11 @@
 
 ## 2. Database Ownership & Migration Map
 
-| Migration | Tables / Objects | Runtime Role (`argus_runtime` via `argus_app`) |
+| Migration | Tables / Objects | Runtime Role (`veridict_runtime` via `veridict_app`) |
 |---|---|---|
 | `0001_init.sql` | `vector` ext, `documents`, `chunks` (HNSW + GIN) | `SELECT, INSERT, UPDATE, DELETE` |
 | `0002_control_plane.sql` | `users`, `market_events`, `entity_mappings`, `portfolio_snapshots`, `portfolio_positions`, `price_snapshots`, `fx_snapshots`, `policy_versions`, `investigations`, `evidence_sets`, `model_assessments`, `calculation_runs`, `approval_actions`, `replay_runs`, `workflow_checkpoints`, `audit_chain_head`, `audit_events`, `audit_checkpoints`, immutability triggers | Append-only (`SELECT, INSERT`) on audit/governance tables; `UPDATE/DELETE/TRUNCATE` revoked + triggers. `SELECT, INSERT, UPDATE` on `investigations`, `audit_chain_head`. |
-| `0003_least_privilege_roles.sql` | `argus_app` role & grants | Enforced; runtime login role `argus_runtime` has `(False, False, False, False)` flags. |
+| `0003_least_privilege_roles.sql` | `veridict_app` role & grants | Enforced; runtime login role `veridict_runtime` has `(False, False, False, False)` flags. |
 | `0004_sessions.sql` | `auth_sessions` | `SELECT, INSERT, UPDATE, DELETE` |
 | *Needed (`0005_security_hardening.sql`)* | `auth_sessions.last_seen_at`, `auth_sessions.max_expires_at`, `investigation_jobs`, `audit_checkpoints.algorithm` | Minimal grants (`SELECT, INSERT, UPDATE` on `investigation_jobs`). |
 

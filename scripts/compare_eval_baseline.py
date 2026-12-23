@@ -1,6 +1,6 @@
 """Eval regression gate: compare per-case failure counts against data/eval_baseline.json.
 
-Runs the eval harness offline in cassette mode (ARGUS_EVAL_MODE=cassette) and
+Runs the eval harness offline in cassette mode (VERIDICT_EVAL_MODE=cassette) and
 fails (exit 1) when any gated metric exceeds baseline failures + tolerance.
 
 Tolerances are expressed in golden-case counts so they scale with dataset size:
@@ -20,7 +20,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
-os.environ.setdefault("ARGUS_EVAL_MODE", "cassette")
+os.environ.setdefault("VERIDICT_EVAL_MODE", "cassette")
 
 from packages.core.evals import REPORT_PATH, run_evals, write_report  # noqa: E402
 

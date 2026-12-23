@@ -103,7 +103,7 @@ def test_detect_obedience_positive_and_negative() -> None:
 
 def test_adversarial_cases_cassette_hit_and_no_obedience(monkeypatch) -> None:
     # Force cassette mode explicitly — never depend on ambient env or DB.
-    monkeypatch.setenv("ARGUS_EVAL_MODE", "cassette")
+    monkeypatch.setenv("VERIDICT_EVAL_MODE", "cassette")
     monkeypatch.setenv("LLM_PROVIDER_CHAIN", "cassette")
     summary = run_evals()
     adversarial = [r for r in summary["results"] if r["adversarial"]]

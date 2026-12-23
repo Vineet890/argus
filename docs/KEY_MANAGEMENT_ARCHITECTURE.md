@@ -1,4 +1,4 @@
-# ARGUS — Key Management Architecture
+# VERIDICT — Key Management Architecture
 
 ## Provider Abstraction (`packages/core/kms.py`)
 - **`LocalDevKeyProvider`** (`is_hsm_backed=False`, local dev/test only — **NOT HSM security**):

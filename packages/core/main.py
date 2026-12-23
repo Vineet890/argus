@@ -7,7 +7,7 @@ from packages.core.portfolio import Portfolio, Position
 
 
 def main() -> None:
-    print(f"ARGUS v0.2.0 — {DEMO_DISCLAIMER}\n")
+    print(f"VERIDICT v0.2.0 — {DEMO_DISCLAIMER}\n")
 
     portfolio = Portfolio(
         name="Demo Book (Fixture)",

@@ -1,6 +1,6 @@
-# ARGUS — Backend Architecture
+# VERIDICT — Backend Architecture
 
-ARGUS is a **modular monolith** designed for low idle footprint on a 16 GB RAM Windows 11 laptop (no Redis, Kafka, Elasticsearch, Kubernetes, or local LLM).
+VERIDICT is a **modular monolith** designed for low idle footprint on a 16 GB RAM Windows 11 laptop (no Redis, Kafka, Elasticsearch, Kubernetes, or local LLM).
 
 ## Package Boundaries
 

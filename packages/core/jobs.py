@@ -49,7 +49,7 @@ class JobManager:
         self._worker_id = worker_id or f"worker-{str(uuid4())[:8]}"
         self._lease_seconds = max(1, lease_seconds)
         self._executor = ThreadPoolExecutor(
-            max_workers=max_workers, thread_name_prefix="argus-job"
+            max_workers=max_workers, thread_name_prefix="veridict-job"
         )
         self._lock = threading.Lock()
         self._jobs: dict[str, dict[str, Any]] = {}

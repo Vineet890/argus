@@ -10,8 +10,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd --system argus \
-    && useradd --system --gid argus --create-home argus
+    && groupadd --system veridict \
+    && useradd --system --gid veridict --create-home veridict
 WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
@@ -26,7 +26,7 @@ COPY packages ./packages
 COPY services ./services
 COPY migrations ./migrations
 
-USER argus
+USER veridict
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

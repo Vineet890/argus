@@ -383,7 +383,7 @@ def write_report(
     writer is invoked with include_latency=False; live reports keep timing.
     """
     lines = [
-        "# ARGUS Evaluation Report",
+        "# VERIDICT Evaluation Report",
         "",
         "> Decision-support demonstration — not a trading or investment instruction.",
         "> Metrics reflect the listed dataset version and corpus; not a production calibration claim.",
@@ -464,7 +464,7 @@ def run_evals(
     dataset = json.loads(golden_path.read_text(encoding="utf-8"))
     if cassette_mode is None:
         cassette_mode = (
-            os.getenv("ARGUS_EVAL_MODE", "").strip().lower() == "cassette"
+            os.getenv("VERIDICT_EVAL_MODE", "").strip().lower() == "cassette"
         )
 
     if cassette_mode:
@@ -483,7 +483,7 @@ def run_evals(
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="ARGUS eval harness")
+    parser = argparse.ArgumentParser(description="VERIDICT eval harness")
     parser.add_argument("--report", action="store_true",
                         help="write canonical docs/eval_report.md (cassette mode)")
     parser.add_argument("--live-report", action="store_true",

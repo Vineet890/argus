@@ -1,4 +1,4 @@
-"""Reproducible hero-GIF generator for the ARGUS dashboard.
+"""Reproducible hero-GIF generator for the VERIDICT dashboard.
 
 Builds the frontend in demo mode, serves `vite preview`, drives a real
 system browser (Edge, falling back to Chrome — never downloads a binary)

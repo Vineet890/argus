@@ -32,7 +32,7 @@ from packages.core.tools import (
 load_dotenv()
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "argus-mcp", "version": "0.2.0"}
+SERVER_INFO = {"name": "veridict-mcp", "version": "0.2.0"}
 _MAX_LINE_BYTES = 65536
 _MAX_OUTPUT_BYTES = 65536
 _ALLOWED_METHODS = frozenset(
@@ -41,9 +41,9 @@ _ALLOWED_METHODS = frozenset(
 
 
 def actor_from_env() -> Actor:
-    actor_id = os.getenv("ARGUS_MCP_ACTOR_ID", "mcp-local-viewer").strip() or "mcp-local-viewer"
-    raw_role = os.getenv("ARGUS_MCP_ROLE", "viewer").strip().lower()
-    tenant_id = os.getenv("ARGUS_MCP_TENANT_ID", "default").strip() or "default"
+    actor_id = os.getenv("VERIDICT_MCP_ACTOR_ID", "mcp-local-viewer").strip() or "mcp-local-viewer"
+    raw_role = os.getenv("VERIDICT_MCP_ROLE", "viewer").strip().lower()
+    tenant_id = os.getenv("VERIDICT_MCP_TENANT_ID", "default").strip() or "default"
     role = Role(raw_role)
     return Actor(
         actor_id=actor_id,
@@ -169,7 +169,7 @@ def handle_rpc_request(
 
 def serve_stdio() -> None:
     actor = actor_from_env()
-    if os.getenv("DATABASE_URL") and os.getenv("ARGUS_ENV", "development").lower() != "test":
+    if os.getenv("DATABASE_URL") and os.getenv("VERIDICT_ENV", "development").lower() != "test":
         service = InvestigationService.from_postgres()
     else:
         service = InvestigationService()

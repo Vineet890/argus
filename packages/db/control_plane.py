@@ -1,4 +1,4 @@
-"""PostgreSQL-backed durable control-plane store for ARGUS."""
+"""PostgreSQL-backed durable control-plane store for VERIDICT."""
 
 from __future__ import annotations
 

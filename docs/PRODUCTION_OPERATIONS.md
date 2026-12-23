@@ -1,7 +1,7 @@
-# ARGUS — Production Operations & SLOs
+# VERIDICT — Production Operations & SLOs
 
 ## Local Dev vs. Production Separation
-- **Local dev (`docker-compose.yml`)**: Single `argus-db` (`127.0.0.1:5432`, `896 MiB`, `1.0 CPU`, `64 PIDs`, `restart: "no"`, external `argus_pgdata`). FastAPI runs directly via `uvicorn --host 127.0.0.1 --port 8000`.
+- **Local dev (`docker-compose.yml`)**: Single `veridict-db` (`127.0.0.1:5432`, `896 MiB`, `1.0 CPU`, `64 PIDs`, `restart: "no"`, external `veridict_pgdata`). FastAPI runs directly via `uvicorn --host 127.0.0.1 --port 8000`.
 - **Production template (`docker-compose.prod.yml`)**: Internal private network (`no` host port `5432`), `read_only: true` + `tmpfs: /tmp`, `cap_drop: [ALL]`, `no-new-privileges`, `ssl=on`, required secrets (`:?`), `restart: unless-stopped`, `HEALTHCHECK`. Requires external TLS reverse proxy, KMS/secret manager, WAL archiving, and off-host backups.
 
 ## Initial Service Level Objectives (Targets)

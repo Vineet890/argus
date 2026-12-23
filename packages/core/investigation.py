@@ -80,7 +80,7 @@ def run_investigation(
     actor_id: str = "system",
     correlation_id: str | None = None,
 ) -> RiskReport:
-    from packages.core.agents import ARGUS_CREW
+    from packages.core.agents import VERIDICT_CREW
 
     state_input: dict[str, Any] = {
         "event": event,
@@ -101,7 +101,7 @@ def run_investigation(
     if price_snapshots is not None:
         state_input["price_snapshots"] = price_snapshots
 
-    final_state = ARGUS_CREW.invoke(state_input)
+    final_state = VERIDICT_CREW.invoke(state_input)
 
     resolved_judgment: SeverityJudgment | None = final_state.get("judgment")
     evaluation = final_state.get("policy_evaluation")

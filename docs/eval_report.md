@@ -1,4 +1,4 @@
-# ARGUS Evaluation Report
+# VERIDICT Evaluation Report
 
 > Decision-support demonstration — not a trading or investment instruction.
 > Metrics reflect the listed dataset version and corpus; not a production calibration claim.

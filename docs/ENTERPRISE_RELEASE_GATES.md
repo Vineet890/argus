@@ -1,4 +1,4 @@
-# ARGUS — Enterprise Release Gates
+# VERIDICT — Enterprise Release Gates
 
 | Gate | Requirement | Current State |
 |---|---|---|

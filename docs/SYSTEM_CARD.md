@@ -1,11 +1,11 @@
-# ARGUS System Card
+# VERIDICT System Card
 
 > Decision-support demonstration — not a trading or investment instruction.
 > Version: 0.2.0 · Eval code: `evals-v2.1` · Dataset: golden v2.1 (N=15)
 
 ## 1. Intended Use and Out-of-Scope
 
-**Intended use**: explainable, replayable financial risk *investigations* — an analyst submits an untrusted market-event headline plus a portfolio snapshot, and ARGUS retrieves cited evidence, produces a bounded severity assessment, evaluates deterministic policy, and routes the outcome to human review. Every step is auditable and replayable.
+**Intended use**: explainable, replayable financial risk *investigations* — an analyst submits an untrusted market-event headline plus a portfolio snapshot, and VERIDICT retrieves cited evidence, produces a bounded severity assessment, evaluates deterministic policy, and routes the outcome to human review. Every step is auditable and replayable.
 
 **Explicitly out-of-scope**:
 - No trading, order routing, or movement of money.
@@ -30,7 +30,7 @@ All ingested text — headlines and retrieved document chunks — is treated as 
 
 ## 4. Evaluation Methodology
 
-Golden dataset v2.1, N=15 cases (k=3), cassette-replay offline mode (`ARGUS_EVAL_MODE=cassette`, `LLM_PROVIDER_CHAIN=cassette`). Metrics reported in `docs/eval_report.md`:
+Golden dataset v2.1, N=15 cases (k=3), cassette-replay offline mode (`VERIDICT_EVAL_MODE=cassette`, `LLM_PROVIDER_CHAIN=cassette`). Metrics reported in `docs/eval_report.md`:
 
 - Entity accuracy: **100.0%**
 - Recall@3: **100.0%** (evidence cases only: **100.0%**) · Precision@3: **100.0%** · MRR: **1.0000** · nDCG@3: **1.0000**
@@ -51,13 +51,13 @@ The regression gate (`scripts/compare_eval_baseline.py`) compares per-case failu
 
 ## 6. Security Posture
 
-ARGUS is built for a financial domain where evidence is untrusted and outputs drive human decisions: deny-by-default RBAC with tenant isolation and viewer ownership scoping, Argon2id/scrypt auth with CSRF and revocable sessions, strict CSP/security headers, an append-only SHA-256 audit hash chain with external HMAC checkpoints and DB-level immutability triggers, Pydantic `extra="forbid"` contracts at every trust boundary, outbound URL allowlisting in the LLM gateway, write-time span-attribute sanitization (no secrets/PII in traces), and a stdio-only MCP server with no network listener. These guardrails make every investigation replayable and every provider attempt auditable.
+VERIDICT is built for a financial domain where evidence is untrusted and outputs drive human decisions: deny-by-default RBAC with tenant isolation and viewer ownership scoping, Argon2id/scrypt auth with CSRF and revocable sessions, strict CSP/security headers, an append-only SHA-256 audit hash chain with external HMAC checkpoints and DB-level immutability triggers, Pydantic `extra="forbid"` contracts at every trust boundary, outbound URL allowlisting in the LLM gateway, write-time span-attribute sanitization (no secrets/PII in traces), and a stdio-only MCP server with no network listener. These guardrails make every investigation replayable and every provider attempt auditable.
 
 ## 7. Reproducible Demo
 
 ```powershell
 # Offline eval gate (cassette mode, no DB/network/models)
-$env:ARGUS_EVAL_MODE="cassette"; $env:LLM_PROVIDER_CHAIN="cassette"
+$env:VERIDICT_EVAL_MODE="cassette"; $env:LLM_PROVIDER_CHAIN="cassette"
 uv run python scripts/compare_eval_baseline.py
 
 # Full offline test suite

@@ -1,4 +1,4 @@
-# ARGUS — Financial Data Governance
+# VERIDICT — Financial Data Governance
 
 - **Deterministic arithmetic (`packages/core/portfolio.py`)**: All money uses Python `Decimal` (`ROUND_HALF_EVEN`, `0.01` money, `0.0001` %). The LLM never computes monetary values, exposure, or FX conversions.
 - **Point-in-time provenance (`packages/core/snapshots.py`, `contracts.py`)**:

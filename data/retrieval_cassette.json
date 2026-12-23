@@ -1,6 +1,6 @@
 {
   "dataset_version": "2.1",
-  "description": "Recorded retrieval evidence IDs from a known-good run of the golden dataset (fixture corpus). Replayed by ARGUS_EVAL_MODE=cassette so evals run offline without Postgres.",
+  "description": "Recorded retrieval evidence IDs from a known-good run of the golden dataset (fixture corpus). Replayed by VERIDICT_EVAL_MODE=cassette so evals run offline without Postgres.",
   "retrievals": {
     "Apple faces new supply chain sanctions": [
       "doc-aapl-supply"

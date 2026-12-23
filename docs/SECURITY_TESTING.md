@@ -1,4 +1,4 @@
-# ARGUS — Security Testing Guide
+# VERIDICT — Security Testing Guide
 
 ## Test Layers
 

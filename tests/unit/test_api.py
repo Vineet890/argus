@@ -68,7 +68,7 @@ def test_health_endpoint(test_env):
     client, _, _ = test_env
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "service": "argus"}
+    assert response.json() == {"status": "ok", "service": "veridict"}
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"
 

@@ -1,9 +1,11 @@
-"""Central runtime configuration for ARGUS with safe laptop defaults."""
+"""Central runtime configuration for VERIDICT with safe laptop defaults."""
 
 from __future__ import annotations
 
 import ipaddress
+import logging
 import os
+import warnings
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
@@ -21,6 +23,38 @@ REPORT_PATH = DOCS_DIR / "eval_report.md"
 DEMO_DISCLAIMER = (
     "Decision-support demonstration — not a trading or investment instruction."
 )
+
+_LEGACY_ENV_PREFIX = "ARGUS_"
+_ENV_PREFIX = "VERIDICT_"
+_ENV_WARNED: set[str] = set()
+
+
+def _apply_env_aliases() -> None:
+    """Deprecation window (one release): VERIDICT_* is canonical; ARGUS_*
+    is still honored by copying it into the VERIDICT_* slot with a warning.
+    Removal plan: delete this shim and the ARGUS_ branch in a follow-up
+    release once deployments have migrated (see docs/RENAME.md)."""
+    for key, value in list(os.environ.items()):
+        if not key.startswith(_LEGACY_ENV_PREFIX):
+            continue
+        new_key = _ENV_PREFIX + key[len(_LEGACY_ENV_PREFIX):]
+        if new_key in os.environ:
+            continue
+        os.environ[new_key] = value
+        if key not in _ENV_WARNED:
+            _ENV_WARNED.add(key)
+            warnings.warn(
+                f"{key} is deprecated; use {new_key} instead "
+                "(ARGUS_* env names are removed next release)",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            logging.getLogger("veridict.config").warning(
+                "deprecated env alias %s -> %s", key, new_key
+            )
+
+
+_apply_env_aliases()
 
 
 def _split_csv(value: str | None) -> list[str]:
@@ -147,8 +181,8 @@ class Settings(BaseModel):
             if name not in known_providers:
                 raise ValueError(f"Unknown LLM provider in chain: {name!r}")
         cassette_only = (
-            os.getenv("ARGUS_EVAL_MODE", "").strip().lower() == "cassette"
-            or os.getenv("ARGUS_ENV", "").strip().lower() == "test"
+            os.getenv("VERIDICT_EVAL_MODE", "").strip().lower() == "cassette"
+            or os.getenv("VERIDICT_ENV", "").strip().lower() == "test"
         )
         if cassette_only and self.llm_provider_chain != ["cassette"]:
             raise ValueError(
@@ -158,8 +192,8 @@ class Settings(BaseModel):
 
 
 def load_settings() -> Settings:
-    env_name = os.getenv("ARGUS_ENV", "development").strip().lower()
-    cors_raw = os.getenv("ARGUS_CORS_ORIGINS")
+    env_name = os.getenv("VERIDICT_ENV", "development").strip().lower()
+    cors_raw = os.getenv("VERIDICT_CORS_ORIGINS")
     cors = (
         _split_csv(cors_raw)
         if cors_raw is not None
@@ -188,35 +222,35 @@ def load_settings() -> Settings:
             provider_overrides.setdefault(name, {})["max_retries"] = int(raw)
     return Settings(
         env=env_name,  # type: ignore[arg-type]
-        host=os.getenv("ARGUS_HOST", "127.0.0.1").strip(),
-        port=int(os.getenv("ARGUS_PORT", "8000")),
+        host=os.getenv("VERIDICT_HOST", "127.0.0.1").strip(),
+        port=int(os.getenv("VERIDICT_PORT", "8000")),
         cors_origins=cors,
         auth_disabled_loopback_dev=os.getenv(
-            "ARGUS_AUTH_DISABLED_LOOPBACK_DEV", "false"
+            "VERIDICT_AUTH_DISABLED_LOOPBACK_DEV", "false"
         ).strip().lower()
         in {"1", "true", "yes"},
-        session_ttl_seconds=int(os.getenv("ARGUS_SESSION_TTL_SECONDS", "3600")),
+        session_ttl_seconds=int(os.getenv("VERIDICT_SESSION_TTL_SECONDS", "3600")),
         session_idle_timeout_seconds=int(
-            os.getenv("ARGUS_SESSION_IDLE_TIMEOUT_SECONDS", "1800")
+            os.getenv("VERIDICT_SESSION_IDLE_TIMEOUT_SECONDS", "1800")
         ),
         session_absolute_ttl_seconds=int(
-            os.getenv("ARGUS_SESSION_ABSOLUTE_TTL_SECONDS", "28800")
+            os.getenv("VERIDICT_SESSION_ABSOLUTE_TTL_SECONDS", "28800")
         ),
-        max_concurrent_sessions=int(os.getenv("ARGUS_MAX_CONCURRENT_SESSIONS", "5")),
-        login_rate_limit_per_min=int(os.getenv("ARGUS_LOGIN_RATE_LIMIT_PER_MIN", "10")),
-        max_body_bytes=int(os.getenv("ARGUS_MAX_BODY_BYTES", "65536")),
-        rate_limit_per_min=int(os.getenv("ARGUS_RATE_LIMIT_PER_MIN", "60")),
-        db_pool_size=int(os.getenv("ARGUS_DB_POOL_SIZE", "4")),
-        db_statement_timeout_ms=int(os.getenv("ARGUS_DB_STATEMENT_TIMEOUT_MS", "5000")),
+        max_concurrent_sessions=int(os.getenv("VERIDICT_MAX_CONCURRENT_SESSIONS", "5")),
+        login_rate_limit_per_min=int(os.getenv("VERIDICT_LOGIN_RATE_LIMIT_PER_MIN", "10")),
+        max_body_bytes=int(os.getenv("VERIDICT_MAX_BODY_BYTES", "65536")),
+        rate_limit_per_min=int(os.getenv("VERIDICT_RATE_LIMIT_PER_MIN", "60")),
+        db_pool_size=int(os.getenv("VERIDICT_DB_POOL_SIZE", "4")),
+        db_statement_timeout_ms=int(os.getenv("VERIDICT_DB_STATEMENT_TIMEOUT_MS", "5000")),
         omp_num_threads=int(os.getenv("OMP_NUM_THREADS", "2")),
         mkl_num_threads=int(os.getenv("MKL_NUM_THREADS", "2")),
         openblas_num_threads=int(os.getenv("OPENBLAS_NUM_THREADS", "1")),
-        torch_num_threads=int(os.getenv("ARGUS_TORCH_THREADS", "2")),
-        torch_num_interop_threads=int(os.getenv("ARGUS_TORCH_INTEROP_THREADS", "1")),
-        embed_batch_size=int(os.getenv("ARGUS_EMBED_BATCH_SIZE", "8")),
-        retrieval_candidates=int(os.getenv("ARGUS_RETRIEVAL_CANDIDATES", "20")),
-        rerank_pool_size=int(os.getenv("ARGUS_RERANK_POOL_SIZE", "10")),
-        retrieval_top_k=int(os.getenv("ARGUS_RETRIEVAL_TOP_K", "3")),
+        torch_num_threads=int(os.getenv("VERIDICT_TORCH_THREADS", "2")),
+        torch_num_interop_threads=int(os.getenv("VERIDICT_TORCH_INTEROP_THREADS", "1")),
+        embed_batch_size=int(os.getenv("VERIDICT_EMBED_BATCH_SIZE", "8")),
+        retrieval_candidates=int(os.getenv("VERIDICT_RETRIEVAL_CANDIDATES", "20")),
+        rerank_pool_size=int(os.getenv("VERIDICT_RERANK_POOL_SIZE", "10")),
+        retrieval_top_k=int(os.getenv("VERIDICT_RETRIEVAL_TOP_K", "3")),
         llm_primary_provider=os.getenv("LLM_PRIMARY_PROVIDER", "groq").strip().lower(),
         llm_primary_model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b").strip(),
         llm_fallback_provider=fallback_provider.lower() if fallback_provider else None,
@@ -238,11 +272,11 @@ def load_settings() -> Settings:
             os.getenv("LLM_CHAIN_BUDGET_SECONDS", "60.0")
         ),
         llm_provider_overrides=provider_overrides,
-        price_max_age_seconds=int(os.getenv("ARGUS_PRICE_MAX_AGE_SECONDS", "86400")),
-        fx_max_age_seconds=int(os.getenv("ARGUS_FX_MAX_AGE_SECONDS", "86400")),
-        max_graph_steps=int(os.getenv("ARGUS_MAX_GRAPH_STEPS", "6")),
-        max_llm_calls=int(os.getenv("ARGUS_MAX_LLM_CALLS", "2")),
-        max_tool_calls=int(os.getenv("ARGUS_MAX_TOOL_CALLS", "6")),
+        price_max_age_seconds=int(os.getenv("VERIDICT_PRICE_MAX_AGE_SECONDS", "86400")),
+        fx_max_age_seconds=int(os.getenv("VERIDICT_FX_MAX_AGE_SECONDS", "86400")),
+        max_graph_steps=int(os.getenv("VERIDICT_MAX_GRAPH_STEPS", "6")),
+        max_llm_calls=int(os.getenv("VERIDICT_MAX_LLM_CALLS", "2")),
+        max_tool_calls=int(os.getenv("VERIDICT_MAX_TOOL_CALLS", "6")),
     )
 
 
@@ -258,7 +292,7 @@ def validate_required_secrets(settings: Settings | None = None) -> None:
         return
     missing = [
         name
-        for name in ("DATABASE_URL", "ARGUS_SESSION_SECRET", "ARGUS_AUDIT_SIGNING_KEY")
+        for name in ("DATABASE_URL", "VERIDICT_SESSION_SECRET", "VERIDICT_AUDIT_SIGNING_KEY")
         if not os.getenv(name)
     ]
     if missing:

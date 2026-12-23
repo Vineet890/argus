@@ -1,4 +1,4 @@
-"""Hardened FastAPI application factory for ARGUS."""
+"""Hardened FastAPI application factory for VERIDICT."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def create_app(
     use_postgres = cfg.env != "test" and bool(os.getenv("DATABASE_URL"))
 
     app = FastAPI(
-        title="ARGUS API",
+        title="VERIDICT API",
         description="Evidence-first Financial Risk Control Plane (decision-support demo)",
         version="0.2.0",
         docs_url=None if is_prod else "/docs",
@@ -101,7 +101,7 @@ def create_app(
 
     @app.get("/health")
     def health() -> dict[str, str]:
-        return {"status": "ok", "service": "argus"}
+        return {"status": "ok", "service": "veridict"}
 
     @app.get("/ready")
     def ready() -> JSONResponse:

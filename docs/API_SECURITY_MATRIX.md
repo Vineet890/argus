@@ -1,4 +1,4 @@
-# ARGUS — API Security Matrix
+# VERIDICT — API Security Matrix
 
 All application routes are mounted at both `/` (compatibility) and `/v1/` (versioned).
 

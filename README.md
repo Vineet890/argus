@@ -1,9 +1,9 @@
-# ARGUS — Evidence-First Financial Risk Control Plane
+# VERIDICT — Evidence-First Financial Risk Control Plane
 
-![ARGUS Dashboard](assets/hero.gif)
+![VERIDICT Dashboard](assets/hero.gif)
 
 > **Decision-support demonstration — not a trading or investment instruction.**
-> ARGUS is an evidence and control layer for explainable, replayable risk investigations. It does **not** place trades, move money, provide investment advice, or claim regulatory certification (Federal Reserve SR 26-2 is governance context only, not a compliance checklist).
+> VERIDICT is an evidence and control layer for explainable, replayable risk investigations. It does **not** place trades, move money, provide investment advice, or claim regulatory certification (Federal Reserve SR 26-2 is governance context only, not a compliance checklist).
 
 ## Core Invariant
 
@@ -61,10 +61,10 @@ For populated screenshots without a backend, copy `frontend/.env.example` to `fr
 
 ```powershell
 # Backup
-docker exec argus-db pg_dump -U argus argus > argus_backup.sql
+docker exec veridict-db pg_dump -U veridict veridict > veridict_backup.sql
 
 # Restore into a fresh database
-Get-Content argus_backup.sql | docker exec -i argus-db psql -U argus -d argus
+Get-Content veridict_backup.sql | docker exec -i veridict-db psql -U veridict -d veridict
 ```
 
 ## Notes on Optional / External Dependencies

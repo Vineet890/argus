@@ -1,4 +1,4 @@
-# ARGUS Technical Architecture & Security Notes
+# VERIDICT Technical Architecture & Security Notes
 
 > **Decision-support demonstration — not a trading or investment instruction.**
 

@@ -1,4 +1,4 @@
-# ARGUS — Enterprise Requirements Matrix
+# VERIDICT — Enterprise Requirements Matrix
 
 > Mapped against published **OWASP ASVS 5.0.0** (Level 2 baseline + high-assurance Level 3 financial items), **OWASP API Security Top 10 (2023)**, **OWASP GenAI Security Project**, **NIST SSDF SP 800-218 / 800-218A**, **NIST AI RMF GenAI Profile**, **NIST SP 800-207 (Zero Trust)**, and **SLSA 1.2**.
 > **Status definitions:** `PASS` (implemented & locally verified), `PARTIAL` (interface/local adapter built; external infra needed), `BLOCKED` (requires external cloud/IdP/CI/pentest). **No compliance certification is claimed.**
@@ -27,7 +27,7 @@
 | API5 | Broken Function Level Authorization | **PASS** | `ADMIN`-only `/audit/events`, `/policies`, `/system/metrics`; `APPROVER`-only approvals. |
 | API6 | Unrestricted Access to Sensitive Flows | **PASS** | SoD, dual-control policy workflow, login rate limit, human-only approvals. |
 | API7 | SSRF | **PASS** | Allowlists, `PinnedIpBackend`, CGNAT/IPv6/zone-ID blocking, no POST redirects. |
-| API8 | Security Misconfiguration | **PASS** | Fail-closed prod config, docs disabled in prod, `127.0.0.1` DB bind, `argus_runtime`. |
+| API8 | Security Misconfiguration | **PASS** | Fail-closed prod config, docs disabled in prod, `127.0.0.1` DB bind, `veridict_runtime`. |
 | API9 | Improper Inventory Management | **PASS** | Full route inventory in `docs/API_SECURITY_MATRIX.md`, `/v1` versioning. |
 | API10 | Unsafe Consumption of APIs | **PASS** | Schema validation, byte caps, `defusedxml`, fallback metadata & circuit breaker. |
 

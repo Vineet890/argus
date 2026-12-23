@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from packages.core.agents import ARGUS_CREW
+from packages.core.agents import VERIDICT_CREW
 from packages.core.contracts import WorkflowOutcome
 from packages.core.events import MarketEvent
 from packages.core.portfolio import Portfolio, Position
@@ -34,7 +34,7 @@ def test_agent_crew_offline_pipeline():
         source="test:fixed",
     )
 
-    final_state = ARGUS_CREW.invoke(
+    final_state = VERIDICT_CREW.invoke(
         {
             "event": event,
             "portfolio": portfolio,

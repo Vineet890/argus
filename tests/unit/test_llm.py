@@ -22,8 +22,8 @@ def _reload_settings(monkeypatch, **env: str) -> None:
         "LLM_PROVIDER_OPENROUTER_ALLOWED_HOSTS",
         "LLM_PROVIDER_GROQ_TIMEOUT_SECONDS",
         "LLM_PROVIDER_GROQ_MAX_RETRIES",
-        "ARGUS_EVAL_MODE",
-        "ARGUS_ENV",
+        "VERIDICT_EVAL_MODE",
+        "VERIDICT_ENV",
     ):
         monkeypatch.delenv(key, raising=False)
     for key, value in env.items():
@@ -192,7 +192,7 @@ def test_unknown_provider_fails_at_startup(monkeypatch):
 
 
 def test_eval_mode_requires_cassette_only_chain(monkeypatch):
-    monkeypatch.setenv("ARGUS_EVAL_MODE", "cassette")
+    monkeypatch.setenv("VERIDICT_EVAL_MODE", "cassette")
     monkeypatch.setenv("LLM_PROVIDER_CHAIN", "cassette,groq")
     get_settings.cache_clear()
     with pytest.raises(ValueError, match="LLM_PROVIDER_CHAIN=cassette"):

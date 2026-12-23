@@ -1,4 +1,4 @@
-# ARGUS — Targeted Hardening Report
+# VERIDICT — Targeted Hardening Report
 
 > **Decision-support demonstration — not a trading or investment instruction.**
 > Date: **2026-12-20** (Windows 11, Python `3.13.7`, Node `v24.14.0`, Docker `29.10.1`, PostgreSQL 17 + `pgvector 1.0.0`).
@@ -52,5 +52,5 @@
 2. **Ed25519 asymmetric checkpoints & off-host WORM storage**: Current checkpoints use symmetric HMAC-SHA256 exported locally; transition requirements remain documented in `docs/FINAL_ARCHITECTURE_REVIEW.md` Section 4.
 3. **Cold-start latency**: Lazy ML loading keeps idle RSS low (`~98 MB`), with cold first investigation taking ~`30–37s` on a memory-pressured 16 GB laptop.
 4. **Remaining Ruff style items (`132`)**: All non-defect style/modernization or FastAPI `B008` conventions; clean up in a separate formatting-only commit if desired.
-5. **Local `argus-db` restarts with Compose**: Because `docker-compose.yml` now strictly requires `POSTGRES_PASSWORD`, set `POSTGRES_PASSWORD` in your local `.env` before running `docker compose up -d db` again (the already-running `argus-db` container was not modified).
+5. **Local `veridict-db` restarts with Compose**: Because `docker-compose.yml` now strictly requires `POSTGRES_PASSWORD`, set `POSTGRES_PASSWORD` in your local `.env` before running `docker compose up -d db` again (the already-running `veridict-db` container was not modified).
 6. **Live market/FX data & evaluation corpus**: Still fixture/prototype-backed. Do not claim enterprise production readiness solely from passing tests.

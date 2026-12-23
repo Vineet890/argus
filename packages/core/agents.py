@@ -33,7 +33,7 @@ from packages.core.severity import SeverityJudgment, judge_severity
 from packages.core import tracing
 from packages.core.injection import detect_instruction_override
 
-GRAPH_VERSION = "argus-graph-v2"
+GRAPH_VERSION = "veridict-graph-v2"
 
 
 class InvestigationState(TypedDict, total=False):
@@ -329,4 +329,4 @@ def build_investigation_graph(checkpointer: Any | None = None) -> Any:
     return graph.compile(checkpointer=checkpointer)
 
 
-ARGUS_CREW = build_investigation_graph()
+VERIDICT_CREW = build_investigation_graph()

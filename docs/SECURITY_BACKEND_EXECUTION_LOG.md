@@ -1,4 +1,4 @@
-# ARGUS — Security & Backend Execution Log
+# VERIDICT — Security & Backend Execution Log
 
 Persistent session log spanning `tests/left4.md` and `tests/left5.md`.
 

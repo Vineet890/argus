@@ -100,7 +100,7 @@ def _b64url_decode(segment: str) -> bytes:
 
 
 class OidcIdentityProvider:
-    """Validates signed OIDC ID tokens (RS256/ES256) and maps groups to ARGUS roles."""
+    """Validates signed OIDC ID tokens (RS256/ES256) and maps groups to VERIDICT roles."""
 
     def __init__(self, config: OidcConfig, public_keys_pem: dict[str, bytes]) -> None:
         self._cfg = config
