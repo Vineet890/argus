@@ -185,6 +185,8 @@ class Settings(BaseModel):
             or os.getenv("VERIDICT_ENV", "").strip().lower() == "test"
         )
         if cassette_only and self.llm_provider_chain != ["cassette"]:
+            # load_settings forces this before validation; unreachable in
+            # practice, kept as a fail-closed guard for direct Settings().
             raise ValueError(
                 "Cassette eval/test mode requires LLM_PROVIDER_CHAIN=cassette"
             )
@@ -206,10 +208,21 @@ def load_settings() -> Settings:
     chain = [
         item.strip().lower()
         for item in os.getenv(
-            "LLM_PROVIDER_CHAIN", "cassette,groq,openrouter"
+            "VERIDICT_LLM_PROVIDER_CHAIN",
+            os.getenv("LLM_PROVIDER_CHAIN", "cassette,groq,openrouter"),
         ).split(",")
         if item.strip()
     ]
+    cassette_only = (
+        os.getenv("VERIDICT_EVAL_MODE", "").strip().lower() == "cassette"
+        or env_name == "test"
+    )
+    if cassette_only and chain != ["cassette"]:
+        logging.getLogger("veridict.config").warning(
+            "cassette eval/test mode: forcing llm_provider_chain=['cassette'] "
+            "(configured %r ignored)", chain,
+        )
+        chain = ["cassette"]
     provider_overrides: dict[str, dict[str, Any]] = {}
     for key, raw in os.environ.items():
         if not key.startswith("LLM_PROVIDER_"):

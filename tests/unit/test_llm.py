@@ -191,12 +191,12 @@ def test_unknown_provider_fails_at_startup(monkeypatch):
         load_settings()
 
 
-def test_eval_mode_requires_cassette_only_chain(monkeypatch):
+def test_eval_mode_forces_cassette_only_chain(monkeypatch):
     monkeypatch.setenv("VERIDICT_EVAL_MODE", "cassette")
     monkeypatch.setenv("LLM_PROVIDER_CHAIN", "cassette,groq")
     get_settings.cache_clear()
-    with pytest.raises(ValueError, match="LLM_PROVIDER_CHAIN=cassette"):
-        load_settings()
+    settings = load_settings()
+    assert settings.llm_provider_chain == ["cassette"]
 
 
 def test_missing_key_provider_skipped_with_audit(monkeypatch):
