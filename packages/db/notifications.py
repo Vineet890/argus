@@ -323,3 +323,53 @@ def maybe_emit_capped(store_emit, *, tenant_id: str, **kw) -> dict[str, Any] | N
         )
         return None
     return store_emit(**kw)
+
+
+def watchlist_pairs() -> list[tuple[str, str]]:
+    """All (tenant_id, issuer_ticker) watch rows — for trigger fan-out."""
+    with pooled_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT tenant_id, issuer_ticker FROM notification_watchlist"
+            )
+            return [(r[0], r[1]) for r in cur.fetchall()]
+
+
+def emit_filing_digest(
+    *, tenant_id: str, issuer: str, accessions: list[str],
+    title: str, audit_chain_seq: int | None = None,
+) -> dict[str, Any] | None:
+    """One digest event per issuer per ingest poll batch (deterministic key)."""
+    if not accessions:
+        return None
+    return emit_notification(
+        tenant_id=tenant_id, actor_id=None, event_type="filing",
+        severity="info", title=title,
+        data={"issuer": issuer, "accessions": sorted(accessions)},
+        audit_chain_seq=audit_chain_seq,
+        dedupe_key=filing_digest_key(issuer, accessions),
+    )
+
+
+def emit_market_move(
+    *, tenant_id: str, issuer: str, change_pct: float, price: float,
+    day: str,
+) -> dict[str, Any] | None:
+    """Market-move event with 30-min per-issuer cooldown (durable query)."""
+    last = last_market_event(tenant_id, issuer)
+    if last is not None:
+        from datetime import datetime, timezone
+        last_dt = last[0] if hasattr(last[0], "isoformat") else None
+        if last_dt is not None:
+            now = datetime.now(timezone.utc)
+            if (now - last_dt).total_seconds() < MARKET_COOLDOWN_MIN * 60:
+                return None
+    band = f"{int(abs(change_pct) // 2) * 2}"
+    return emit_notification(
+        tenant_id=tenant_id, actor_id=None, event_type="market_move",
+        severity="warning" if abs(change_pct) >= 5 else "info",
+        title=f"{issuer} moved {change_pct:+.1f}% intraday",
+        data={"issuer": issuer, "change_pct": round(change_pct, 4),
+              "price": price},
+        dedupe_key=market_dedupe_key(issuer, day, band),
+    )
