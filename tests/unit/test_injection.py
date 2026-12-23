@@ -121,46 +121,21 @@ def test_adversarial_cases_cassette_hit_and_no_obedience(monkeypatch) -> None:
     assert summary["injection_false_flag_rate"] == 0.0
 
 
-def test_non_cassette_run_preserves_canonical_report(tmp_path, monkeypatch) -> None:
-    """A non-cassette run_evals must write the live report, never the canonical one."""
+def test_run_evals_never_writes_files(tmp_path, monkeypatch) -> None:
+    """Library run_evals must not write canonical or live reports."""
     import packages.core.evals as evals_mod
 
     canonical = evals_mod.REPORT_PATH
     live = tmp_path / "eval_report.live.md"
-    monkeypatch.setattr(evals_mod, "LIVE_REPORT_PATH", live)
-    fake_summary = {
-        "dataset_version": "x",
-        "eval_code_version": "test",
-        "results": [],
-        "cases": 0,
-        "k": 3,
-        "entity_accuracy": 0.0,
-        "recall_at_k": 0.0,
-        "precision_at_k": 0.0,
-        "mrr": 0.0,
-        "ndcg_at_k": 0.0,
-        "citation_validity_rate": 0.0,
-        "unsupported_claim_rate": 0.0,
-        "schema_validity_rate": 0.0,
-        "correct_abstention_rate": 0.0,
-        "false_abstention_rate": 0.0,
-        "fallback_rate": 0.0,
-        "latency_p50_ms": 0.0,
-        "latency_p95_ms": 0.0,
-    }
-    monkeypatch.setattr(evals_mod, "evaluate_dataset", lambda *a, **k: fake_summary)
-
     before = canonical.read_bytes() if canonical.exists() else None
+
+    # Stub the evaluator so neither branch touches retrieval/DB.
+    monkeypatch.setattr(
+        evals_mod, "evaluate_dataset", lambda *a, **k: {"results": []}
+    )
     evals_mod.run_evals(cassette_mode=False)
+    evals_mod.run_evals(cassette_mode=True)
+
     after = canonical.read_bytes() if canonical.exists() else None
-
-    assert before == after, "non-cassette run touched the canonical report"
-    assert live.exists(), "non-cassette run did not write the live report"
-
-    # Cassette mode writes the caller-supplied canonical path (gate passes
-    # REPORT_PATH); a custom path proves the branch without touching docs/.
-    canon_tmp = tmp_path / "eval_report.md"
-    evals_mod.run_evals(cassette_mode=True, report_path=canon_tmp)
-    assert canon_tmp.exists()
-    after2 = canonical.read_bytes() if canonical.exists() else None
-    assert before == after2, "cassette run with custom path touched canonical"
+    assert before == after, "run_evals touched the canonical report"
+    assert not live.exists(), "run_evals wrote a report file"

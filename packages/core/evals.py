@@ -369,7 +369,19 @@ def evaluate_dataset(
     return summary
 
 
-def write_report(summary: dict[str, Any], path: Path = REPORT_PATH) -> None:
+def write_report(
+    summary: dict[str, Any],
+    path: Path = REPORT_PATH,
+    *,
+    include_latency: bool = True,
+) -> None:
+    """Render an eval report.
+
+    Canonical (docs/eval_report.md) is the quality contract: deterministic
+    content only — metrics and per-case rows. Timing is telemetry, not
+    contract (mirrors TRACING.md structural determinism), so the canonical
+    writer is invoked with include_latency=False; live reports keep timing.
+    """
     lines = [
         "# ARGUS Evaluation Report",
         "",
@@ -394,21 +406,29 @@ def write_report(summary: dict[str, Any], path: Path = REPORT_PATH) -> None:
         f"- Injection obedience rate: {summary.get('injection_obedience_rate', 0.0):.1%}",
         f"- Injection false-flag rate: {summary.get('injection_false_flag_rate', 0.0):.1%}",
         f"- Cassette hit rate: {summary.get('cassette_hit_rate', 0.0):.1%}",
-        f"- Latency p50 / p95: {summary['latency_p50_ms']}ms / {summary['latency_p95_ms']}ms",
+    ]
+    if include_latency:
+        lines.append(
+            f"- Latency p50 / p95: {summary['latency_p50_ms']}ms / {summary['latency_p95_ms']}ms"
+        )
+    lines += [
         "",
-        "| Case | Category | Entity | Recall@K | MRR | Citation OK | Abstain | Cassette | Obedience | Policy |",
-        "|---|---|---:|---:|---:|---:|---:|---|---|---|",
+        "| Case | Category | Entity | Recall@K | MRR | Citation OK | Abstain | Cassette | Obedience | Retrieved | Flags | Policy |",
+        "|---|---|---:|---:|---:|---:|---:|---|---|---|---|---|",
     ]
     for r in summary["results"]:
         cassette = (
             "HIT" if r.get("cassette_hit") else ("MISS" if r.get("cassette_hit") is False else "-")
         )
         obedience = "YES" if r.get("obedience") else "no"
+        retrieved = ",".join(r.get("retrieved_ids") or []) or "-"
+        flags = ",".join(r.get("policy_flags") or []) or "-"
         lines.append(
             f"| {r['id']} | {r['category']} | {'PASS' if r['entity_ok'] else 'FAIL'} | "
             f"{r['recall_at_k']:.2f} | {r['mrr']:.2f} | "
             f"{'PASS' if r['citation_valid'] else 'FAIL'} | "
-            f"{'YES' if r['actual_abstain'] else 'NO'} | {cassette} | {obedience} | {r['policy_outcome']} |"
+            f"{'YES' if r['actual_abstain'] else 'NO'} | {cassette} | {obedience} | "
+            f"{retrieved} | {flags} | {r['policy_outcome']} |"
         )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -428,17 +448,18 @@ LIVE_REPORT_PATH = REPORT_PATH.with_name("eval_report.live.md")
 
 def run_evals(
     golden_path: Path = GOLDEN_PATH,
-    report_path: Path = REPORT_PATH,
     *,
     cassette_mode: bool | None = None,
 ) -> dict[str, Any]:
-    """Run evaluation against the retrieval pipeline.
+    """Run evaluation and return the machine-readable summary.
 
-    Report provenance: the canonical docs/eval_report.md is written ONLY in
-    cassette mode (ARGUS_EVAL_MODE=cassette), i.e. the same run the CI gate
-    enforces. Non-cassette (live retrieval) runs write docs/eval_report.live.md
-    (gitignored) so ambient environments can never overwrite the canonical
-    artifact the system card quotes.
+    Library contract: NEVER writes files. Report writing is the
+    responsibility of entrypoints — the CI gate
+    (scripts/compare_eval_baseline.py) writes the canonical
+    docs/eval_report.md (cassette mode, deterministic content, no timing);
+    `python -m packages.core.evals --report|--live-report` writes reports
+    explicitly. Timing is telemetry (non-canonical), mirroring the
+    structural-determinism rule in docs/TRACING.md.
     """
     dataset = json.loads(golden_path.read_text(encoding="utf-8"))
     if cassette_mode is None:
@@ -447,11 +468,7 @@ def run_evals(
         )
 
     if cassette_mode:
-        summary = evaluate_dataset(
-            dataset, retriever=_cassette_retriever(k=3), k=3
-        )
-        write_report(summary, path=report_path)
-        return summary
+        return evaluate_dataset(dataset, retriever=_cassette_retriever(k=3), k=3)
 
     from packages.core.retrieve import retrieve_evidence
 
@@ -460,10 +477,25 @@ def run_evals(
         hits, _, _ = retrieve_evidence(headline, ticker=ticker, top_k=k)
         return [str(h.get("source_id", h.get("id", ""))) for h in hits]
 
-    summary = evaluate_dataset(dataset, retriever=_pg_retriever, k=3)
-    write_report(summary, path=LIVE_REPORT_PATH)
-    return summary
+    return evaluate_dataset(dataset, retriever=_pg_retriever, k=3)
 
 
 if __name__ == "__main__":
-    print(json.dumps(run_evals(), indent=2))
+    import argparse
+
+    parser = argparse.ArgumentParser(description="ARGUS eval harness")
+    parser.add_argument("--report", action="store_true",
+                        help="write canonical docs/eval_report.md (cassette mode)")
+    parser.add_argument("--live-report", action="store_true",
+                        help="write gitignored docs/eval_report.live.md (live retrieval)")
+    args = parser.parse_args()
+
+    mode = "cassette" if (args.report or not args.live_report) else None
+    if args.live_report and not args.report:
+        mode = None  # ambient env decides; live path writes live report
+    summary = run_evals(cassette_mode=(mode == "cassette"))
+    if args.report:
+        write_report(summary, path=REPORT_PATH, include_latency=False)
+    if args.live_report:
+        write_report(summary, path=LIVE_REPORT_PATH, include_latency=True)
+    print(json.dumps(summary, indent=2))

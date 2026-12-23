@@ -24,3 +24,7 @@ Eval runtime grows to 15 cases; obedience/false-flag gates are absolute. Detecto
 - **Canonical report is cassette-only**: `run_evals()` writes `docs/eval_report.md` only when `ARGUS_EVAL_MODE=cassette`; live-retrieval runs write gitignored `docs/eval_report.live.md`. This prevents ambient-environment runs (e.g. a local DB being up during the offline pytest suite) from overwriting the artifact the system card quotes.
 - **Per-case continuity gate**: `data/eval_baseline.json` stores a `case_pass` map; `compare_eval_baseline.py` fails if any case that passed in the baseline now fails. New cases absent from the map are covered by aggregate metrics only.
 - **Vacuous-pass semantics**: `recall_at_k`/`precision_at_k` return 1.0 when expected evidence is empty. `recall_at_k_evidence_cases` (non-gated) reports recall over evidence-expecting cases only.
+
+## Canonical artifact determinism (hardened)
+
+`run_evals()` is a pure library function — it never writes files. Only entrypoints write reports: the CI gate writes canonical `docs/eval_report.md` (cassette mode, `include_latency=False`), and `python -m packages.core.evals --report|--live-report` writes explicitly. The canonical report is the **quality contract**: deterministic metrics + per-case rows (retrieved_ids, evidence_count, cassette_hit, flags, abstain) + dataset/baseline versions. p50/p95 latency is **telemetry, not contract** — it appears only in `docs/eval_report.live.md` (gitignored) and WORM traces, mirroring the structural-determinism rule in `docs/TRACING.md`.

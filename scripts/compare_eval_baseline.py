@@ -22,7 +22,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 os.environ.setdefault("ARGUS_EVAL_MODE", "cassette")
 
-from packages.core.evals import run_evals  # noqa: E402
+from packages.core.evals import REPORT_PATH, run_evals, write_report  # noqa: E402
 
 ZERO_TOLERANCE = {
     "entity_accuracy",
@@ -95,6 +95,8 @@ def main() -> int:
         return 1
 
     summary = run_evals()
+    # Gate owns the canonical artifact: deterministic content, no timing.
+    write_report(summary, path=REPORT_PATH, include_latency=False)
     cases = int(summary.get("cases", 0))
     current = _failure_counts(summary.get("results", []))
     base = baseline.get("baseline_failures", {})
