@@ -1123,29 +1123,42 @@ class PostgresControlPlaneStore:
     def trace_cost_summary(
         self, *, tenant_id: str | None, owner_id: str | None
     ) -> dict:
-        clauses: list[str] = []
-        params: list[Any] = []
-        if tenant_id is not None:
-            clauses.append("i.tenant_id = %s")
-            params.append(tenant_id)
-        if owner_id is not None:
-            clauses.append("i.owner_id = %s")
-            params.append(owner_id)
-        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        # Literal SQL branches (no dynamic fragments — bandit B608).
+        if tenant_id is not None and owner_id is not None:
+            sql = """
+                SELECT COUNT(DISTINCT t.trace_id) AS n,
+                       COALESCE(SUM(t.total_tokens_in), 0) AS tin,
+                       COALESCE(SUM(t.total_tokens_out), 0) AS tout,
+                       COALESCE(SUM(t.total_cost_usd), 0) AS cost
+                FROM traces t
+                JOIN investigations i ON i.investigation_id = t.investigation_id
+                WHERE i.tenant_id = %s AND i.owner_id = %s
+            """
+            params: list[Any] = [tenant_id, owner_id]
+        elif tenant_id is not None:
+            sql = """
+                SELECT COUNT(DISTINCT t.trace_id) AS n,
+                       COALESCE(SUM(t.total_tokens_in), 0) AS tin,
+                       COALESCE(SUM(t.total_tokens_out), 0) AS tout,
+                       COALESCE(SUM(t.total_cost_usd), 0) AS cost
+                FROM traces t
+                JOIN investigations i ON i.investigation_id = t.investigation_id
+                WHERE i.tenant_id = %s
+            """
+            params = [tenant_id]
+        else:
+            sql = """
+                SELECT COUNT(DISTINCT t.trace_id) AS n,
+                       COALESCE(SUM(t.total_tokens_in), 0) AS tin,
+                       COALESCE(SUM(t.total_tokens_out), 0) AS tout,
+                       COALESCE(SUM(t.total_cost_usd), 0) AS cost
+                FROM traces t
+                JOIN investigations i ON i.investigation_id = t.investigation_id
+            """
+            params = []
         with pooled_connection() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    f"""
-                    SELECT COUNT(DISTINCT t.trace_id) AS n,
-                           COALESCE(SUM(t.total_tokens_in), 0) AS tin,
-                           COALESCE(SUM(t.total_tokens_out), 0) AS tout,
-                           COALESCE(SUM(t.total_cost_usd), 0) AS cost
-                    FROM traces t
-                    JOIN investigations i ON i.investigation_id = t.investigation_id
-                    {where}
-                    """,
-                    params,
-                )
+                cur.execute(sql, params)
                 row = cur.fetchone()
         return {
             "investigation_count": int(row[0] or 0),
