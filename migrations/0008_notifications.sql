@@ -4,7 +4,7 @@
 -- partition-drop, mirroring the traces doctrine in docs/TRACING.md).
 
 CREATE TABLE IF NOT EXISTS notification_events (
-    event_id        UUID PRIMARY KEY,
+    event_id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id       TEXT NOT NULL,
     actor_id        TEXT,
     event_type      TEXT NOT NULL CHECK (event_type IN (
