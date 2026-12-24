@@ -102,4 +102,8 @@ def test_watchlist_crud_and_rbac():
     ids = {i["id"] for i in notif.list_watchlist(viewer)}
     assert w["id"] in ids  # viewer read-only but can list tenant rows
     assert notif.remove_watchlist(viewer, w["id"]) is False
-    assert notif.remove_watchlist(analyst, w["id"]) is True
+    # Admin may remove another actor's watch (any-in-tenant rights).
+    assert notif.remove_watchlist(admin, w["id"]) is True
+    w2 = notif.add_watchlist(admin, "msft")
+    assert w2["issuer_ticker"] == "MSFT"
+    assert notif.remove_watchlist(admin, w2["id"]) is True
