@@ -27,6 +27,7 @@ function dayKey(iso: string | null): string {
 export function NotificationsBell({ onCount }: { onCount: (n: number) => void }) {
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [paused, setPaused] = useState(false);
 
   const refresh = useCallback(async () => {
     if (DEMO_MODE) { setUnread(0); onCount(0); return; }
@@ -38,10 +39,10 @@ export function NotificationsBell({ onCount }: { onCount: (n: number) => void })
 
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => {
-    if (DEMO_MODE) return;
+    if (DEMO_MODE || paused) return;
     const t = setInterval(refresh, 15000);
     return () => clearInterval(t);
-  }, [refresh]);
+  }, [refresh, paused]);
 
   return (
     <div className="relative">
@@ -57,6 +58,8 @@ export function NotificationsBell({ onCount }: { onCount: (n: number) => void })
       {open && (
         <NotificationsPanel
           onClose={() => setOpen(false)}
+          paused={paused}
+          onTogglePause={() => setPaused(p => !p)}
           onCount={(n) => { setUnread(n); onCount(n); }}
         />
       )}
@@ -64,13 +67,15 @@ export function NotificationsBell({ onCount }: { onCount: (n: number) => void })
   );
 }
 
-function NotificationsPanel({ onClose, onCount }: {
-  onClose: () => void; onCount: (n: number) => void;
+function NotificationsPanel({ onClose, paused, onTogglePause, onCount }: {
+  onClose: () => void;
+  paused: boolean;
+  onTogglePause: () => void;
+  onCount: (n: number) => void;
 }) {
   const [items, setItems] = useState<NotificationEvent[]>(
     DEMO_MODE ? [...DEMO_NOTIFICATIONS] as NotificationEvent[] : []);
   const [filter, setFilter] = useState<Filter>("all");
-  const [paused, setPaused] = useState(false);
   const [filings, setFilings] = useState<Record<string, Filing[]>>({});
   const cursor = useRef<string | null>(null);
   const esRef = useRef<EventSource | null>(null);
@@ -92,15 +97,18 @@ function NotificationsPanel({ onClose, onCount }: {
   }, [onCount]);
 
   useEffect(() => {
-    if (DEMO_MODE) return;  // no SSE, no polling in demo
+    if (DEMO_MODE || paused) return;  // demo: zero sockets; pause: fully closed
     load();
-    // SSE with composite cursor; polling fallback every 30s.
-    const poll = setInterval(() => { if (!paused) load(); }, 30000);
+    // SSE with composite cursor (since= carries created_at|event_id);
+    // polling fallback every 30s. Cleanup on pause/unmount closes both.
+    const poll = setInterval(load, 30000);
     try {
-      const es = new EventSource("/api/events/stream");
+      const since = cursor.current ? `?since=${encodeURIComponent(cursor.current)}` : "";
+      const es = new EventSource(`/api/events/stream${since}`);
       esRef.current = es;
       es.onmessage = (m) => {
         try {
+          cursor.current = m.lastEventId || cursor.current;
           const ev = JSON.parse(m.data) as NotificationEvent;
           setItems(prev => prev.some(i => i.event_id === ev.event_id) ? prev : [ev, ...prev]);
           api.unreadCount().then(c => onCount(c.unread)).catch(() => {});
@@ -108,7 +116,7 @@ function NotificationsPanel({ onClose, onCount }: {
       };
       es.onerror = () => { /* browser auto-reconnects with backoff */ };
     } catch { /* SSE unavailable → polling only */ }
-    return () => { clearInterval(poll); esRef.current?.close(); };
+    return () => { clearInterval(poll); esRef.current?.close(); esRef.current = null; };
   }, [load, paused, onCount]);
 
   const filtered = useMemo(() => items.filter(i => {
@@ -153,7 +161,7 @@ function NotificationsPanel({ onClose, onCount }: {
       <div className="flex items-center justify-between border-b p-3">
         <span className="text-sm font-semibold">Notifications</span>
         <div className="flex gap-1">
-          <Button variant="ghost" size="sm" onClick={() => setPaused(p => !p)}
+          <Button variant="ghost" size="sm" onClick={onTogglePause}
             aria-label={paused ? "Resume" : "Pause"}>
             {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
           </Button>
