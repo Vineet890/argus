@@ -332,6 +332,68 @@ export class ApiClient {
   systemStatus() {
     return this.request<SystemStatus>("/system/status");
   }
+
+  // --- Notifications ---
+  listEvents(since?: string | null, limit = 100) {
+    const q = since ? `?since=${encodeURIComponent(since)}&limit=${limit}` : `?limit=${limit}`;
+    return this.request<{ items: NotificationEvent[]; next_cursor: string | null }>(`/events${q}`);
+  }
+  unreadCount() {
+    return this.request<{ unread: number }>("/events/unread-count");
+  }
+  markEventRead(eventId: string) {
+    return this.request<void>(`/events/${encodeURIComponent(eventId)}/read`, { method: "POST" });
+  }
+  markAllEventsRead() {
+    return this.request<{ marked: number }>("/events/read-all", { method: "POST" });
+  }
+  dismissEvents() {
+    return this.request<void>("/events/read-state", { method: "DELETE" });
+  }
+  listWatchlist() {
+    return this.request<{ items: WatchlistEntry[] }>("/watchlist");
+  }
+  addWatchlist(issuerTicker: string) {
+    return this.request<WatchlistEntry>("/watchlist", {
+      method: "POST", body: JSON.stringify({ issuer_ticker: issuerTicker }),
+    });
+  }
+  removeWatchlist(id: string) {
+    return this.request<void>(`/watchlist/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+  issuerFilings(ticker: string) {
+    return this.request<{ issuer: string; filings: Filing[] }>(
+      `/filings/${encodeURIComponent(ticker)}`
+    );
+  }
+}
+
+export interface NotificationEvent {
+  event_id: string;
+  event_type: "filing" | "market_move" | "approval" | "replay" | "chain_verify" | "job_recovery";
+  severity: "info" | "warning" | "error" | null;
+  title: string;
+  body: string | null;
+  data: Record<string, unknown>;
+  audit_chain_seq: number | null;
+  created_at: string | null;
+  read: boolean;
+}
+
+export interface WatchlistEntry {
+  id: string;
+  issuer_ticker: string;
+  added_by: string;
+  added_at: string | null;
+}
+
+export interface Filing {
+  source_id: string;
+  title: string;
+  url: string | null;
+  published_at: string | null;
+  accession: string | null;
+  form: string | null;
 }
 
 export const api = new ApiClient();

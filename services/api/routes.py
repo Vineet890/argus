@@ -6,7 +6,12 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Literal
 
+import asyncio
+import json as _json
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from packages.core.auth import AuthService, SessionRecord, require_role
@@ -15,6 +20,7 @@ from packages.core.contracts import Actor, PolicyVersion, Role
 from packages.core.events import MarketEvent
 from packages.core.portfolio import Portfolio, Position
 from packages.core.service import InvestigationService
+from packages.db import notifications as notif
 
 router = APIRouter()
 
@@ -624,4 +630,208 @@ def system_status(
         "reranker_model_loaded": reranker.is_loaded(),
         "audit_note": "Tamper-evident SHA-256 hash chain (external checkpoints recommended).",
         "disclaimer": DEMO_DISCLAIMER,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Notifications (0008): WORM event log, SSE stream, read state, watchlist.
+# Cookie-only auth on SSE — tokens never appear in URLs/logs.
+# ---------------------------------------------------------------------------
+
+_log = logging.getLogger("veridict.notifications")
+
+
+def _notif_actor(request: Request) -> Actor:
+    """SSE/polling auth: session cookie only, never a URL token."""
+    cookie = request.cookies.get(SESSION_COOKIE)
+    if not cookie:
+        raise HTTPException(status_code=401, detail="Session cookie required")
+    auth: AuthService = _get_auth(request)
+    session = auth.resolve_session(cookie)
+    if session is None:
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
+    return session.actor
+
+
+def _parse_cursor(raw: str | None) -> tuple[str, str] | None:
+    if not raw or "|" not in raw:
+        return None
+    ts, _, eid = raw.partition("|")
+    return (ts, eid) if ts and eid else None
+
+
+def _cursor_of(ev: dict) -> str:
+    return f"{ev['created_at']}|{ev['event_id']}"
+
+
+@router.get("/events")
+def list_events(
+    request: Request,
+    since: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+    actor: Actor = Depends(get_current_actor),
+) -> dict:
+    items = notif.list_notifications(actor, since=_parse_cursor(since), limit=limit)
+    return {"items": items, "next_cursor": _cursor_of(items[-1]) if items else None}
+
+
+@router.get("/events/unread-count")
+def events_unread_count(
+    request: Request,
+    actor: Actor = Depends(get_current_actor),
+) -> dict:
+    return {"unread": notif.unread_count(actor)}
+
+
+@router.post("/events/{event_id}/read", status_code=204)
+def mark_event_read(
+    event_id: str,
+    request: Request,
+    actor: Actor = Depends(get_current_actor),
+) -> Response:
+    notif.mark_read(actor, event_id)
+    return Response(status_code=204)
+
+
+@router.post("/events/read-all")
+def mark_all_events_read(
+    request: Request,
+    actor: Actor = Depends(get_current_actor),
+) -> dict:
+    return {"marked": notif.mark_all_read(actor)}
+
+
+@router.delete("/events/read-state", status_code=204)
+def dismiss_events(
+    request: Request,
+    actor: Actor = Depends(get_current_actor),
+) -> Response:
+    notif.dismiss(actor)
+    return Response(status_code=204)
+
+
+@router.get("/events/stream")
+async def events_stream(
+    request: Request,
+    since: str | None = Query(default=None),
+) -> StreamingResponse:
+    actor = _notif_actor(request)
+    cursor = _parse_cursor(
+        request.headers.get("last-event-id") or since
+    )
+
+    async def gen():
+        nonlocal cursor
+        idle = 0
+        try:
+            while True:
+                if await request.is_disconnected():
+                    return
+                try:
+                    items = await asyncio.to_thread(
+                        notif.list_notifications, actor,
+                        since=cursor, limit=100,
+                    )
+                except Exception:  # noqa: BLE001 -- fail-open delivery
+                    _log.warning("notification poll failed", exc_info=True)
+                    items = []
+                for ev in items:
+                    cursor = (_cursor_of(ev).split("|", 1)[0], ev["event_id"])
+                    # stable composite cursor: created_at|event_id
+                    yield (
+                        f"id: {_cursor_of(ev)}\n"
+                        f"event: notification\n"
+                        f"data: {_json.dumps(ev, default=str)}\n\n"
+                    )
+                    idle = 0
+                if not items:
+                    idle += 1
+                    if idle % 5 == 0:
+                        yield ": heartbeat\n\n"
+                await asyncio.sleep(2.0)
+        except Exception:  # noqa: BLE001 -- fail-open delivery boundary
+            # Delivery failure never affects investigations.
+            _log.warning("notification stream ended", exc_info=True)
+
+    return StreamingResponse(
+        gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+class WatchlistRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    issuer_ticker: str = Field(min_length=1, max_length=32)
+
+
+@router.get("/watchlist")
+def get_watchlist(
+    request: Request,
+    actor: Actor = Depends(get_current_actor),
+) -> dict:
+    return {"items": notif.list_watchlist(actor)}
+
+
+@router.post("/watchlist", status_code=201)
+def add_watchlist(
+    payload: WatchlistRequest,
+    request: Request,
+    actor: Actor = Depends(get_current_actor),
+) -> dict:
+    try:
+        return notif.add_watchlist(actor, payload.issuer_ticker)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@router.delete("/watchlist/{watch_id}", status_code=204)
+def remove_watchlist(
+    watch_id: str,
+    request: Request,
+    actor: Actor = Depends(get_current_actor),
+) -> Response:
+    if not notif.remove_watchlist(actor, watch_id):
+        raise HTTPException(status_code=404, detail="Watchlist entry not found")
+    return Response(status_code=204)
+
+
+@router.get("/filings/{ticker}")
+def issuer_filings(
+    ticker: str,
+    request: Request,
+    actor: Actor = Depends(get_current_actor),
+) -> dict:
+    """Real cached EDGAR filings for an issuer dossier (metadata ticker match)."""
+    from packages.db.connection import pooled_connection
+
+    t = ticker.strip().upper()
+    with pooled_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT source_id, title, url, published_at, metadata
+            FROM documents
+            WHERE source_type = 'sec_10k'
+              AND upper(metadata->>'ticker') = %s
+            ORDER BY published_at DESC NULLS LAST
+            LIMIT 20
+            """,
+            (t,),
+        )
+        rows = cur.fetchall()
+    return {
+        "issuer": t,
+        "filings": [
+            {
+                "source_id": r[0], "title": r[1], "url": r[2],
+                "published_at": r[3].isoformat() if r[3] else None,
+                "accession": (r[4] or {}).get("accession"),
+                "form": (r[4] or {}).get("form"),
+            }
+            for r in rows
+        ],
     }

@@ -374,3 +374,25 @@ export const DEMO_COSTS: CostSummary = {
   total_tokens_out: 0,
   total_cost_usd: 0.0,
 };
+
+
+export const DEMO_NOTIFICATIONS = [
+  {
+    event_id: "ntf-demo-001", event_type: "filing" as const, severity: "info" as const,
+    title: "New AAPL filing indexed", body: "10-K accession 0000320193-24-000123",
+    data: { issuer: "AAPL", is_demo: true }, audit_chain_seq: 41,
+    created_at: new Date().toISOString(), read: false,
+  },
+  {
+    event_id: "ntf-demo-002", event_type: "market_move" as const, severity: "warning" as const,
+    title: "TSLA moved -3.2% intraday", body: "Delayed prototype quote",
+    data: { issuer: "TSLA", change_pct: -3.2, is_demo: true }, audit_chain_seq: null,
+    created_at: new Date(Date.now() - 3600e3).toISOString(), read: false,
+  },
+  {
+    event_id: "ntf-demo-003", event_type: "chain_verify" as const, severity: "info" as const,
+    title: "Audit chain verify: valid", body: null,
+    data: { valid: true, is_demo: true }, audit_chain_seq: 42,
+    created_at: new Date(Date.now() - 7200e3).toISOString(), read: true,
+  },
+];

@@ -677,6 +677,11 @@ class InvestigationService:
                 investigation_id=investigation_id,
                 event_type=f"approval.{decision}",
             )
+            _emit_notification(
+                actor, "approval",
+                f"Approval {decision} recorded",
+                {"investigation_id": investigation_id, "decision": decision},
+            )
         except Exception:
             with self._lock:
                 stored["approvals"].pop()
@@ -729,6 +734,11 @@ class InvestigationService:
                 investigation_id=investigation_id,
                 event_type=f"replay.{mode}",
             )
+            _emit_notification(
+                actor, "replay",
+                f"Replay ({mode}) appended",
+                {"investigation_id": investigation_id, "mode": mode},
+            )
         except Exception:
             with self._lock:
                 items = self._replays.get(investigation_id, [])
@@ -772,7 +782,15 @@ class InvestigationService:
             if self._signing_key_id and self._signing_secret
             else {}
         )
-        return self.audit_log.verify_detailed(checkpoint=cp, keyring=keyring)
+        result = self.audit_log.verify_detailed(checkpoint=cp, keyring=keyring)
+        _emit_notification(
+            actor, "chain_verify",
+            f"Audit chain verify: {'valid' if result.valid else 'FAILED'}",
+            {"valid": bool(result.valid),
+             "head_sequence": result.head_sequence},
+            severity="info" if result.valid else "error",
+        )
+        return result
 
     def build_tool_registry(self) -> ToolRegistry:
         """Build the static least-privilege tool registry shared by agents and MCP."""
@@ -975,3 +993,23 @@ class InvestigationService:
             )
         )
         return registry
+
+
+def _emit_notification(
+    actor: Actor, event_type: str, title: str, data: dict,
+    severity: str = "info",
+) -> None:
+    """Fail-open notification emit — delivery never affects investigations."""
+    try:
+        from packages.db import notifications as notif
+
+        seq = data.get("audit_chain_seq")
+        notif.emit_notification(
+            tenant_id=actor.tenant_id, actor_id=actor.actor_id,
+            event_type=event_type, severity=severity, title=title,
+            data=data, audit_chain_seq=seq,
+            dedupe_key=f"{event_type}:{actor.tenant_id}:"
+                       f"{data.get('investigation_id') or data.get('head_sequence') or title}",
+        )
+    except Exception:  # noqa: BLE001 -- fail-open notification boundary
+        pass

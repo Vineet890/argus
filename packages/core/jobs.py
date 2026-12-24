@@ -167,6 +167,20 @@ class JobManager:
                 next_retry = (cutoff + timedelta(seconds=backoff_s)).isoformat()
                 detail = f"lease_expired_reclaimed_backoff_{backoff_s}s"
                 METRICS.inc("jobs.reclaimed")
+            if new_status == "REQUIRES_RECOVERY":
+                try:
+                    from packages.db import notifications as notif
+
+                    notif.emit_notification(
+                        tenant_id=row.get("tenant_id", "default"),
+                        actor_id=None, event_type="job_recovery",
+                        severity="warning",
+                        title=f"Job {row['job_id'][:8]} requires recovery",
+                        data={"job_id": row["job_id"], "attempts": attempts},
+                        dedupe_key=f"job_recovery:{row['job_id']}",
+                    )
+                except Exception:  # noqa: BLE001 -- fail-open notification boundary
+                    pass  # fail-open
             self._update(
                 row["job_id"],
                 status=new_status,

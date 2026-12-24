@@ -77,7 +77,29 @@ def ingest_text(
 
     vectors = embed_documents([chunk.text for chunk in chunks])
     written = replace_chunks(document_id, chunks, vectors, MODEL_NAME)
+    if source_type == "sec_10k":
+        _notify_filing(source_id, title, metadata or {})
     return {"document_id": document_id, "status": "ingested", "chunks_written": written}
+
+
+def _notify_filing(source_id: str, title: str, metadata: dict) -> None:
+    """Fail-open filing notification for watched issuers (dedupe by accession)."""
+    try:
+        from packages.db import notifications as notif
+
+        accession = str(metadata.get("accession") or source_id)
+        ticker = str(metadata.get("ticker") or "").upper()
+        if not ticker:
+            return
+        for tenant_id, watched in notif.watchlist_pairs():
+            if watched == ticker:
+                notif.emit_filing_digest(
+                    tenant_id=tenant_id, issuer=ticker,
+                    accessions=[accession],
+                    title=f"New {ticker} filing indexed",
+                )
+    except Exception:  # noqa: BLE001 -- fail-open notification boundary
+        pass  # notification delivery never affects ingest
 
 
 def ingest_file(
