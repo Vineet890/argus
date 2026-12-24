@@ -798,3 +798,40 @@ def remove_watchlist(
     if not notif.remove_watchlist(actor, watch_id):
         raise HTTPException(status_code=404, detail="Watchlist entry not found")
     return Response(status_code=204)
+
+
+@router.get("/filings/{ticker}")
+def issuer_filings(
+    ticker: str,
+    request: Request,
+    actor: Actor = Depends(get_current_actor),
+) -> dict:
+    """Real cached EDGAR filings for an issuer dossier (metadata ticker match)."""
+    from packages.db.connection import pooled_connection
+
+    t = ticker.strip().upper()
+    with pooled_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT source_id, title, url, published_at, metadata
+            FROM documents
+            WHERE source_type = 'sec_10k'
+              AND upper(metadata->>'ticker') = %s
+            ORDER BY published_at DESC NULLS LAST
+            LIMIT 20
+            """,
+            (t,),
+        )
+        rows = cur.fetchall()
+    return {
+        "issuer": t,
+        "filings": [
+            {
+                "source_id": r[0], "title": r[1], "url": r[2],
+                "published_at": r[3].isoformat() if r[3] else None,
+                "accession": (r[4] or {}).get("accession"),
+                "form": (r[4] or {}).get("form"),
+            }
+            for r in rows
+        ],
+    }

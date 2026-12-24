@@ -107,3 +107,27 @@ def test_watchlist_crud_and_rbac():
     w2 = notif.add_watchlist(admin, "msft")
     assert w2["issuer_ticker"] == "MSFT"
     assert notif.remove_watchlist(admin, w2["id"]) is True
+
+
+def test_market_move_emit_and_cooldown(monkeypatch):
+    """emit_market_move: |Δ|≥2% emits once; cooldown suppresses repeat."""
+    import packages.db.notifications as n
+
+    issuer = f"MV{uuid.uuid4().hex[:6]}"
+    kw = dict(tenant_id=TENANT, issuer=issuer, change_pct=3.5,
+              price=101.0, day="2026-01-01")
+    ev1 = n.emit_market_move(**kw)
+    assert ev1 is not None and ev1["event_type"] == "market_move"
+    # cooldown: second emit within 30 min returns None
+    assert n.emit_market_move(**{**kw, "change_pct": 4.0, "price": 102.0}) is None
+    # dedupe key is deterministic per issuer+day+band
+    assert n.market_dedupe_key(issuer, "2026-01-01", "2") == \
+        f"market:{issuer}:2026-01-01:2"
+
+
+def test_check_watched_market_moves_disabled_by_default(monkeypatch):
+    """Stooq wiring is inert unless VERIDICT_MARKET_ADAPTER_ENABLED=true."""
+    from packages.data import market_data
+
+    monkeypatch.delenv("VERIDICT_MARKET_ADAPTER_ENABLED", raising=False)
+    assert market_data.check_watched_market_moves() == 0

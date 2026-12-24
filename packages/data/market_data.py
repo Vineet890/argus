@@ -116,3 +116,62 @@ class DelayedStooqPrototypeProvider:
             is_delayed=True,
             raw_response_hash=hashlib.sha256(raw).hexdigest(),
         )
+
+
+def check_watched_market_moves(
+    provider: "DelayedStooqPrototypeProvider | None" = None,
+) -> int:
+    """Poll watched issuers; emit market_move notifications on |Δ| ≥ 2%.
+
+    First real caller of emit_market_move. Only runs when
+    VERIDICT_MARKET_ADAPTER_ENABLED=true — Stooq stays disabled by default.
+    Returns count of events emitted. Fail-open per issuer.
+    """
+    import os
+
+    if os.getenv("VERIDICT_MARKET_ADAPTER_ENABLED", "").strip().lower() not in {
+        "1", "true", "yes",
+    }:
+        return 0
+    from packages.db import notifications as notif
+
+    prov = provider or DelayedStooqPrototypeProvider(enabled=True)
+    emitted = 0
+    day = utc_now().date().isoformat()
+    for tenant_id, ticker in notif.watchlist_pairs():
+        try:
+            snap = prov.get_price(ticker)
+            if snap is None:
+                continue
+            last = notif.last_market_event(tenant_id, ticker)
+            base = None
+            if last is not None:
+                # last[0] is created_at; fetch prior price via a second query
+                base = _last_move_price(tenant_id, ticker)
+            if base is None or base == 0:
+                continue
+            change = float((snap.price - base) / base * 100)
+            if abs(change) >= 2.0:
+                if notif.emit_market_move(
+                    tenant_id=tenant_id, issuer=ticker,
+                    change_pct=change, price=float(snap.price), day=day,
+                ):
+                    emitted += 1
+        except Exception:  # noqa: BLE001 -- fail-open per issuer
+            continue
+    return emitted
+
+
+def _last_move_price(tenant_id: str, issuer: str):
+    from packages.db.connection import pooled_connection
+
+    with pooled_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT (data->>'price')::float FROM notification_events
+               WHERE tenant_id=%s AND event_type='market_move'
+                 AND data->>'issuer'=%s
+               ORDER BY created_at DESC LIMIT 1""",
+            (tenant_id, issuer),
+        )
+        row = cur.fetchone()
+    return row[0] if row else None

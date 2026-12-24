@@ -11,6 +11,7 @@ import { Separator } from "./components/ui/separator";
 import { InvestigationDetailView } from "./views/InvestigationDetailView";
 import { InvestigationsView } from "./views/InvestigationsView";
 import { SystemStatusView } from "./views/SystemStatusView";
+import { NotificationsBell } from "./views/NotificationsView";
 import { TraceView } from "./views/TraceView";
 
 const DISCLAIMER =
@@ -198,6 +199,7 @@ export default function App() {
               {actor.username || actor.actor_id}
               <span className="text-muted-foreground">· {actor.role}</span>
             </Badge>
+            <NotificationsBell onCount={() => undefined} />
             <Button variant="ghost" size="sm" onClick={toggleTheme}>
               {theme === "dark" ? <Sun /> : <Moon />}
             </Button>
