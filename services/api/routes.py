@@ -164,7 +164,7 @@ def login(payload: LoginRequest, request: Request, response: Response) -> dict:
     )
     return {
         "access_token": raw_token,
-        "token_type": "bearer",
+        "token_type": "bearer",  # nosec B105 -- RFC 6750 literal, not a credential
         "csrf_token": session.csrf_token,
         "actor": session.actor.model_dump(mode="json"),
         "disclaimer": DEMO_DISCLAIMER,

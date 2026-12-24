@@ -82,7 +82,7 @@ class JobManager:
             "worker_id": None,
             "lease_expires_at": None,
             "heartbeat_at": None,
-            "fencing_token": 0,
+            "fencing_token": 0,  # nosec B105 -- integer lease counter, not a credential
             "next_retry_at": None,
             "status_history_json": [{"status": "QUEUED", "detail": "submitted", "at": now_iso}],
             "created_at": now_iso,

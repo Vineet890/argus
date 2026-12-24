@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import os
-import random
+import secrets
 import threading
 import time
 from collections import deque
@@ -400,7 +400,7 @@ def _post_with_retries(
         except httpx.TimeoutException as exc:
             last_error = exc
             if attempt < max_retries:
-                backoff = (0.25 * (2**attempt)) + random.uniform(0.0, 0.1)
+                backoff = (0.25 * (2**attempt)) + secrets.randbelow(101) / 1000.0
                 time.sleep(backoff)
                 continue
             breaker.record_failure()
@@ -411,7 +411,7 @@ def _post_with_retries(
         except (httpx.ConnectError, httpx.ReadError, OSError) as exc:
             last_error = exc
             if attempt < max_retries:
-                backoff = (0.25 * (2**attempt)) + random.uniform(0.0, 0.1)
+                backoff = (0.25 * (2**attempt)) + secrets.randbelow(101) / 1000.0
                 time.sleep(backoff)
                 continue
             breaker.record_failure()
@@ -432,7 +432,7 @@ def _post_with_retries(
                 f"{provider} returned transient status {status_code}"
             )
             if attempt < max_retries:
-                backoff = (0.25 * (2**attempt)) + random.uniform(0.0, 0.1)
+                backoff = (0.25 * (2**attempt)) + secrets.randbelow(101) / 1000.0
                 time.sleep(backoff)
                 continue
             breaker.record_failure()
