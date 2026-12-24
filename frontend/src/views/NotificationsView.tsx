@@ -37,6 +37,11 @@ export function NotificationsBell({ onCount }: { onCount: (n: number) => void })
   }, [onCount]);
 
   useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    if (DEMO_MODE) return;
+    const t = setInterval(refresh, 15000);
+    return () => clearInterval(t);
+  }, [refresh]);
 
   return (
     <div className="relative">
@@ -49,7 +54,12 @@ export function NotificationsBell({ onCount }: { onCount: (n: number) => void })
           </span>
         )}
       </Button>
-      {open && <NotificationsPanel onClose={() => setOpen(false)} onCount={onCount} />}
+      {open && (
+        <NotificationsPanel
+          onClose={() => setOpen(false)}
+          onCount={(n) => { setUnread(n); onCount(n); }}
+        />
+      )}
     </div>
   );
 }
