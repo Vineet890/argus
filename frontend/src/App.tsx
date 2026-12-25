@@ -68,17 +68,28 @@ export default function App() {
     "Apple faces new supply chain sanctions"
   );
 
+  const [panelErrors, setPanelErrors] = useState<Record<string, string>>({});
+
   const refreshAll = useCallback(async () => {
-    const [invRes, auditRes, sysRes, costRes] = await Promise.all([
+    const results = await Promise.allSettled([
       api.listInvestigations(),
       api.verifyAudit(),
       api.systemStatus(),
       api.getCosts(),
     ]);
-    setItems(invRes.items);
-    setAudit(auditRes);
-    setStatus(sysRes);
-    setCosts(costRes);
+    const errs: Record<string, string> = {};
+    const cause = (r: PromiseRejectedResult) =>
+      r.reason instanceof Error ? r.reason.message : String(r.reason);
+    const [inv, audit, sys, cost] = results;
+    if (inv.status === "fulfilled") setItems(inv.value.items);
+    else errs.investigations = cause(inv);
+    if (audit.status === "fulfilled") setAudit(audit.value);
+    else errs.audit = cause(audit);
+    if (sys.status === "fulfilled") setStatus(sys.value);
+    else errs.system = cause(sys);
+    if (cost.status === "fulfilled") setCosts(cost.value);
+    else errs.costs = cause(cost);
+    setPanelErrors(errs);
   }, []);
 
   async function handleLogin(e: FormEvent) {
@@ -247,6 +258,20 @@ export default function App() {
         </div>
 
         <main className="flex-1 px-4 py-4 sm:px-6">
+          {Object.keys(panelErrors).length > 0 && (
+            <Alert variant="destructive" className="mb-4 motion-micro">
+              <AlertDescription className="flex flex-wrap items-center gap-2">
+                <span>
+                  {Object.entries(panelErrors)
+                    .map(([k, v]) => `${k}: ${v}`)
+                    .join(" · ")}
+                </span>
+                <Button variant="outline" size="sm" onClick={refreshAll}>
+                  Retry
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
           {error && (
             <Alert variant="destructive" className="mb-4 motion-micro">
               <AlertDescription>{error}</AlertDescription>
