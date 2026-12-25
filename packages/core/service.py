@@ -646,50 +646,49 @@ class InvestigationService:
                 graph_version=GRAPH_VERSION,
                 actor_type=actor.actor_type,
             )
-            return action
-
-        with self._lock:
-            stored = self._investigations[investigation_id]
-            prev_outcome_str = stored["outcome"]
-            prev_status = stored["status"]
-            prev_updated = stored["updated_at"]
-            stored["approvals"].append(action.model_dump(mode="json"))
-            stored["outcome"] = resulting.value
-            stored["status"] = new_status
-            stored["updated_at"] = utc_now().isoformat()
-            self._approvals_by_key[scoped_key] = action
-        try:
-            self.checkpointer.save(
-                thread_id=investigation_id,
-                checkpoint_id=f"cp-{investigation_id}-{action.action_id}",
-                graph_version=GRAPH_VERSION,
-                payload={
-                    "investigation_id": investigation_id,
-                    "status": new_status,
-                    "outcome": resulting.value,
-                    "approval_action_id": action.action_id,
-                },
-            )
-            self.audit_log.append(
-                action.model_dump(mode="json"),
-                actor_type=actor.actor_type,
-                actor_id=actor.actor_id,
-                investigation_id=investigation_id,
-                event_type=f"approval.{decision}",
-            )
-            _emit_notification(
-                actor, "approval",
-                f"Approval {decision} recorded",
-                {"investigation_id": investigation_id, "decision": decision},
-            )
-        except Exception:
+        else:
             with self._lock:
-                stored["approvals"].pop()
-                stored["outcome"] = prev_outcome_str
-                stored["status"] = prev_status
-                stored["updated_at"] = prev_updated
-                self._approvals_by_key.pop(scoped_key, None)
-            raise
+                stored = self._investigations[investigation_id]
+                prev_outcome_str = stored["outcome"]
+                prev_status = stored["status"]
+                prev_updated = stored["updated_at"]
+                stored["approvals"].append(action.model_dump(mode="json"))
+                stored["outcome"] = resulting.value
+                stored["status"] = new_status
+                stored["updated_at"] = utc_now().isoformat()
+                self._approvals_by_key[scoped_key] = action
+            try:
+                self.checkpointer.save(
+                    thread_id=investigation_id,
+                    checkpoint_id=f"cp-{investigation_id}-{action.action_id}",
+                    graph_version=GRAPH_VERSION,
+                    payload={
+                        "investigation_id": investigation_id,
+                        "status": new_status,
+                        "outcome": resulting.value,
+                        "approval_action_id": action.action_id,
+                    },
+                )
+                self.audit_log.append(
+                    action.model_dump(mode="json"),
+                    actor_type=actor.actor_type,
+                    actor_id=actor.actor_id,
+                    investigation_id=investigation_id,
+                    event_type=f"approval.{decision}",
+                )
+            except Exception:
+                with self._lock:
+                    stored["approvals"].pop()
+                    stored["outcome"] = prev_outcome_str
+                    stored["status"] = prev_status
+                    stored["updated_at"] = prev_updated
+                    self._approvals_by_key.pop(scoped_key, None)
+                raise
+        _emit_notification(
+            actor, "approval",
+            f"Approval {decision} recorded",
+            {"investigation_id": investigation_id, "decision": decision},
+        )
         return action
 
     def replay_investigation(
