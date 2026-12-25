@@ -69,6 +69,38 @@ export interface InvestigationRecord {
   created_at: string;
 }
 
+// Backend list serialization can emit sparse records ({}); normalize so
+// views never dereference missing fields.
+export function normalizeInvestigation(item: InvestigationRecord): InvestigationRecord {
+  const i = (item ?? {}) as InvestigationRecord;
+  return {
+    investigation_id: i.investigation_id ?? "",
+    event_id: i.event_id ?? "",
+    headline: i.headline ?? "—",
+    owner_id: i.owner_id ?? "",
+    status: i.status ?? "",
+    outcome: i.outcome ?? "—",
+    machine_outcome: i.machine_outcome ?? "",
+    policy_version: i.policy_version ?? "",
+    affected_tickers: i.affected_tickers ?? [],
+    resolution_status: i.resolution_status ?? "",
+    drop_fraction: i.drop_fraction ?? null,
+    expected_loss: i.expected_loss ?? "0.00",
+    loss_pct_of_portfolio: i.loss_pct_of_portfolio ?? "0.00",
+    severity_source: i.severity_source ?? "",
+    model_abstained: i.model_abstained ?? false,
+    fallback_used: i.fallback_used ?? false,
+    used_fixture_data: i.used_fixture_data ?? false,
+    policy_reasons: i.policy_reasons ?? [],
+    policy_flags: i.policy_flags ?? [],
+    evidence: i.evidence ?? [],
+    approvals: i.approvals ?? [],
+    replays: i.replays ?? [],
+    disclaimer: i.disclaimer ?? "",
+    created_at: i.created_at ?? "",
+  };
+}
+
 export interface AuditVerification {
   valid: boolean;
   record_count: number;
@@ -136,14 +168,18 @@ export interface SystemStatus {
 import {
   DEMO_ACTOR,
   DEMO_AUDIT_VERIFICATION,
+  DEMO_CHAIN_BLOCKS,
   DEMO_COSTS,
+  DEMO_FILINGS,
   DEMO_INVESTIGATIONS,
+  DEMO_NOTIFICATIONS,
   DEMO_SYSTEM_STATUS,
   DEMO_TRACE,
+  DEMO_WATCHLIST,
 } from "./demo_data";
 
 const API_BASE = "/api";
-const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
+const BUILD_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
 
 export function isSafeHttpUrl(url: string | null | undefined): boolean {
   if (!url) return false;
@@ -158,6 +194,17 @@ export function isSafeHttpUrl(url: string | null | undefined): boolean {
 export class ApiClient {
   private csrfToken: string | null = null;
   private bearerToken: string | null = null;
+  private previewDemo = BUILD_DEMO_MODE;
+  private demoWatchlist = [...DEMO_WATCHLIST];
+  private demoInvestigations = [...DEMO_INVESTIGATIONS];
+
+  setDemoPreview(enabled: boolean) {
+    this.previewDemo = BUILD_DEMO_MODE || enabled;
+  }
+
+  isDemoActive(): boolean {
+    return this.previewDemo;
+  }
 
   setTokens(accessToken: string | null, csrfToken: string | null) {
     this.bearerToken = accessToken;
@@ -165,7 +212,7 @@ export class ApiClient {
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    if (DEMO_MODE) {
+    if (this.previewDemo) {
       return this.demoFallback<T>(path, init);
     }
     const headers: Record<string, string> = {
@@ -204,56 +251,131 @@ export class ApiClient {
     }
     if (path.startsWith("/investigations?")) {
       return {
-        items: DEMO_INVESTIGATIONS,
-        count: DEMO_INVESTIGATIONS.length,
+        items: this.demoInvestigations,
+        count: this.demoInvestigations.length,
       } as T;
     }
     if (path === "/investigations" && method === "POST") {
-      const body = JSON.parse(init.body as string) as { headline: string };
-      return { investigation_id: `inv-demo-new-${Date.now()}` } as T;
+      const body = JSON.parse(init.body as string) as {
+        headline: string;
+        positions?: Array<{ ticker: string }>;
+      };
+      const id = `inv-demo-${Date.now().toString().slice(-6)}`;
+      const tickers = (body.positions ?? []).map((p) => p.ticker);
+      this.demoInvestigations = [
+        {
+          investigation_id: id,
+          event_id: `evt-${Date.now().toString().slice(-4)}`,
+          headline: body.headline,
+          owner_id: DEMO_ACTOR.username || DEMO_ACTOR.actor_id,
+          status: "awaiting_review",
+          outcome: "REVIEW_REQUIRED",
+          machine_outcome: "REVIEW_REQUIRED",
+          policy_version: DEMO_SYSTEM_STATUS.active_policy_version,
+          affected_tickers: tickers,
+          resolution_status: tickers.length ? "RESOLVED" : "UNRESOLVED",
+          drop_fraction: 0.025,
+          expected_loss: "62.50",
+          loss_pct_of_portfolio: "2.50",
+          severity_source: "demo:sandbox",
+          model_abstained: false,
+          fallback_used: false,
+          used_fixture_data: true,
+          policy_reasons: ["Created in local client-side demo sandbox."],
+          policy_flags: [],
+          evidence: [],
+          approvals: [],
+          replays: [],
+          disclaimer: DEMO_SYSTEM_STATUS.disclaimer,
+          created_at: new Date().toISOString(),
+        },
+        ...this.demoInvestigations,
+      ];
+      return { investigation_id: id } as T;
     }
     const detailMatch = path.match(/^\/investigations\/([^/]+)$/);
     if (detailMatch && method === "GET") {
-      const item = DEMO_INVESTIGATIONS.find(
-        (i) => i.investigation_id === decodeURIComponent(detailMatch[1])
-      );
+      const id = decodeURIComponent(detailMatch[1]);
+      const item = this.demoInvestigations.find((i) => i.investigation_id === id);
       if (item) return item as T;
     }
-    const approvalMatch = path.match(/^\/investigations\/[^/]+\/approvals$/);
+    const approvalMatch = path.match(/^\/investigations\/([^/]+)\/approvals$/);
     if (approvalMatch && method === "POST") {
-      return {
-        action_id: `act-demo-${Date.now()}`,
-        actor_id: DEMO_ACTOR.actor_id,
+      const id = decodeURIComponent(approvalMatch[1]);
+      const body = JSON.parse(init.body as string) as {
+        decision: "approve" | "reject" | "request_more_evidence";
+        reason: string;
+      };
+      const resulting =
+        body.decision === "approve"
+          ? "APPROVED"
+          : body.decision === "reject"
+            ? "REJECTED"
+            : "REVIEW_REQUIRED";
+      const rec: ApprovalRecord = {
+        action_id: `act-demo-${Date.now().toString().slice(-5)}`,
+        actor_id: DEMO_ACTOR.username || DEMO_ACTOR.actor_id,
         actor_role: DEMO_ACTOR.role,
-        decision: "approve",
-        reason: "Demo approval recorded locally.",
+        decision: body.decision,
+        reason: body.reason,
         prior_outcome: "REVIEW_REQUIRED",
-        resulting_outcome: "APPROVED",
+        resulting_outcome: resulting,
         created_at: new Date().toISOString(),
-      } as T;
+      };
+      this.demoInvestigations = this.demoInvestigations.map((i) =>
+        i.investigation_id === id
+          ? {
+              ...i,
+              outcome: resulting,
+              status: body.decision === "request_more_evidence" ? "awaiting_review" : "closed",
+              approvals: [rec, ...i.approvals],
+            }
+          : i
+      );
+      return rec as T;
     }
-    const replayMatch = path.match(/^\/investigations\/[^/]+\/replay$/);
+    const replayMatch = path.match(/^\/investigations\/([^/]+)\/replay$/);
     if (replayMatch && method === "POST") {
-      return {
-        replay_id: `replay-demo-${Date.now()}`,
-        mode: "re_evaluate",
+      const id = decodeURIComponent(replayMatch[1]);
+      const body = JSON.parse(init.body as string) as { mode: "exact" | "re_evaluate" };
+      const target = this.demoInvestigations.find((i) => i.investigation_id === id);
+      const rec: ReplayRecord = {
+        replay_id: `rpl-demo-${Date.now().toString().slice(-5)}`,
+        mode: body.mode,
         exact_match: true,
         policy_version: DEMO_SYSTEM_STATUS.active_policy_version,
-        original_outcome: "REVIEW_REQUIRED",
-        replay_outcome: "REVIEW_REQUIRED",
-        original_expected_loss: "75.00",
-        replay_expected_loss: "75.00",
+        original_outcome: target?.outcome ?? "REVIEW_REQUIRED",
+        replay_outcome: target?.outcome ?? "REVIEW_REQUIRED",
+        original_expected_loss: target?.expected_loss ?? "0.00",
+        replay_expected_loss: target?.expected_loss ?? "0.00",
         diffs: [],
         created_at: new Date().toISOString(),
-      } as T;
+      };
+      this.demoInvestigations = this.demoInvestigations.map((i) =>
+        i.investigation_id === id ? { ...i, replays: [rec, ...i.replays] } : i
+      );
+      return rec as T;
     }
     if (path === "/audit/verify") {
       return DEMO_AUDIT_VERIFICATION as T;
     }
+    if (path.startsWith("/audit/events")) {
+      return {
+        items: DEMO_CHAIN_BLOCKS.map((b) => ({
+          sequence: b.seq,
+          event_type: b.kind,
+          actor_id: b.actor,
+          prev_hash: b.prev,
+          record_hash: b.hash,
+          occurred_at: b.ts,
+        })),
+        count: DEMO_CHAIN_BLOCKS.length,
+      } as T;
+    }
     const traceMatch = path.match(/^\/investigations\/([^/]+)\/trace$/);
     if (traceMatch && method === "GET") {
       const id = decodeURIComponent(traceMatch[1]);
-      const trace = DEMO_TRACE[id];
+      const trace = DEMO_TRACE[id] ?? DEMO_TRACE["inv-2026-0411-aapl"];
       if (trace) return trace as T;
       throw new Error(`No demo trace for ${id}`);
     }
@@ -262,6 +384,41 @@ export class ApiClient {
     }
     if (path === "/system/status") {
       return DEMO_SYSTEM_STATUS as T;
+    }
+    if (path.startsWith("/events?")) {
+      return { items: DEMO_NOTIFICATIONS, next_cursor: null } as T;
+    }
+    if (path === "/events/unread-count") {
+      return { unread: DEMO_NOTIFICATIONS.filter((n) => !n.read).length } as T;
+    }
+    if (path === "/watchlist" && method === "GET") {
+      return { items: this.demoWatchlist } as T;
+    }
+    if (path === "/watchlist" && method === "POST") {
+      const body = JSON.parse(init.body as string) as { issuer_ticker: string };
+      const ticker = body.issuer_ticker.toUpperCase().trim();
+      const entry: WatchlistEntry = {
+        id: `wl-${Date.now().toString().slice(-4)}`,
+        issuer_ticker: ticker,
+        added_by: DEMO_ACTOR.username || DEMO_ACTOR.actor_id,
+        added_at: new Date().toISOString(),
+      };
+      this.demoWatchlist = [entry, ...this.demoWatchlist.filter((w) => w.issuer_ticker !== ticker)];
+      return entry as T;
+    }
+    const wlDel = path.match(/^\/watchlist\/([^/]+)$/);
+    if (wlDel && method === "DELETE") {
+      const id = decodeURIComponent(wlDel[1]);
+      this.demoWatchlist = this.demoWatchlist.filter((w) => w.id !== id);
+      return undefined as T;
+    }
+    const filMatch = path.match(/^\/filings\/([^/]+)$/);
+    if (filMatch && method === "GET") {
+      const ticker = decodeURIComponent(filMatch[1]).toUpperCase();
+      return { issuer: ticker, filings: DEMO_FILINGS[ticker] ?? [] } as T;
+    }
+    if (path.endsWith("/read") || path === "/events/read-all" || path === "/events/read-state") {
+      return { marked: 0 } as T;
     }
     throw new Error(`Demo mode does not support ${method} ${path}`);
   }
@@ -329,6 +486,12 @@ export class ApiClient {
     return this.request<AuditVerification>("/audit/verify");
   }
 
+  listAuditEvents(limit = 5) {
+    return this.request<{ items: AuditEventRecord[]; count: number }>(
+      `/audit/events?limit=${limit}`
+    );
+  }
+
   systemStatus() {
     return this.request<SystemStatus>("/system/status");
   }
@@ -394,6 +557,15 @@ export interface Filing {
   published_at: string | null;
   accession: string | null;
   form: string | null;
+}
+
+export interface AuditEventRecord {
+  sequence: number;
+  event_type: string;
+  actor_id?: string | null;
+  prev_hash?: string | null;
+  record_hash: string;
+  occurred_at?: string | null;
 }
 
 export const api = new ApiClient();
