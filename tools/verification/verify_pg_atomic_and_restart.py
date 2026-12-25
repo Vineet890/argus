@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 
-REPO = Path(r"C:\Users\Vineet Kumar\argus")
+REPO = Path(r"C:\Users\Vineet Kumar\veridict")
 sys.path.insert(0, str(REPO))
 
 import httpx
@@ -81,7 +81,7 @@ def main() -> None:
         os.environ["DATABASE_URL"] = temp_runtime_url
         migrate()
         with psycopg.connect(temp_admin_url, autocommit=True) as tc:
-            tc.execute("REVOKE CREATE ON SCHEMA public FROM argus_runtime")
+            tc.execute("REVOKE CREATE ON SCHEMA public FROM veridict_runtime")
         with psycopg.connect(admin_url) as src, psycopg.connect(temp_admin_url) as dst:
             with src.cursor() as sc, dst.cursor() as dc:
                 sc.execute("SELECT id, source_id, title, source_type, url, published_at, content_hash, raw_text, metadata FROM documents WHERE source_type='sec_10k' ORDER BY id")

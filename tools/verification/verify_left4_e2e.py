@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 
-REPO = Path(r"C:\Users\Vineet Kumar\argus")
+REPO = Path(r"C:\Users\Vineet Kumar\veridict")
 sys.path.insert(0, str(REPO))
 
 import httpx
@@ -82,7 +82,7 @@ def main() -> None:
         print("MIGRATIONS_0001_TO_0005_OK:", applied)
 
         with psycopg.connect(temp_admin_url, autocommit=True) as tc:
-            tc.execute("REVOKE CREATE ON SCHEMA public FROM argus_runtime")
+            tc.execute("REVOKE CREATE ON SCHEMA public FROM veridict_runtime")
         with psycopg.connect(admin_url) as src, psycopg.connect(temp_admin_url) as dst:
             with src.cursor() as sc, dst.cursor() as dc:
                 sc.execute("SELECT id, source_id, title, source_type, url, published_at, content_hash, raw_text, metadata FROM documents WHERE source_type='sec_10k' ORDER BY id")
@@ -99,13 +99,13 @@ def main() -> None:
                     )
                 dst.commit()
 
-        # Verify argus_runtime cannot DELETE from investigation_jobs.
+        # Verify veridict_runtime cannot DELETE from investigation_jobs.
         with psycopg.connect(temp_runtime_url) as rc:
             with rc.cursor() as cur:
                 cur.execute("SAVEPOINT sp")
                 try:
                     cur.execute("DELETE FROM investigation_jobs WHERE job_id = 'none'")
-                    raise AssertionError("argus_runtime should not DELETE investigation_jobs")
+                    raise AssertionError("veridict_runtime should not DELETE investigation_jobs")
                 except psycopg.errors.InsufficientPrivilege:
                     cur.execute("ROLLBACK TO SAVEPOINT sp")
                     print("DENIED_DELETE_JOBS: InsufficientPrivilege")

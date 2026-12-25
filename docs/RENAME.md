@@ -6,13 +6,20 @@
 ## Preserved as ARGUS (historical / physical)
 
 - `docs/engineering_logs/*`, dated decision history, git history — former name retained.
-- Physical Postgres identifiers: database `argus`, roles `argus`/`argus_app`/`argus_runtime`, volumes `argus_pgdata`/`argus_prod_pgdata`, migrations `0001`–`0007`.
+- ~~Physical Postgres identifiers~~ — **migrated 2026-12-22** (see below). Historical engineering logs still reference `argus_*` names.
 - `.env` (local secrets file) — untouched; `ARGUS_*` names still work via fallback.
 
 ## Env deprecation window (one release)
 
 `packages/core/config.py` applies aliases at import: `VERIDICT_*` is canonical; `ARGUS_*` is copied into the `VERIDICT_*` slot with a `DeprecationWarning` + logged warning when the new name is unset. CI and `.env.example` use only `VERIDICT_*`. **Removal plan**: delete `_apply_env_aliases()` and the `ARGUS_` branch in the next release after deployments confirm `VERIDICT_*`.
 
-## Physical migration (NOT executed — separate verified session)
+## Physical migration (EXECUTED — chore/physical-migration)
 
-Postgres physical identifiers are intentionally retained pending a dedicated migration: `pg_dump` → create `veridict` db/volume → restore → verify audit head-hash identical pre/post → switch compose → retire `argus` db/role/volume only after green.
+Completed via dump/restore on a fresh `veridict_pgdata` volume:
+
+- Database `argus` → `veridict`; bootstrap role `argus` → `veridict_admin`; group role `argus_app` → `veridict_app`; login role `argus_runtime` → `veridict_runtime` (membership preserved: `veridict_runtime IN veridict_app`).
+- Volume `argus_pgdata` retired; `veridict_pgdata` (and `veridict_prod_pgdata` in compose.prod) now canonical. Old `argus_pgdata` volume is no longer referenced by compose.
+- Dump identifiers rewritten pre-restore (`OWNER TO`, `GRANT ... TO` role names) so the restored catalog is self-consistent under the new names.
+- **WORM continuity verified**: `audit_chain_head` last_sequence=252, last_hash=`93f99372eb69d692b90951ab28c436d143c90d38f5c0c6889c771432a7d53a71` — identical before and after migration.
+- Migration ledger survived intact: runner reports `Applied migrations: []` on the restored database.
+- `tests/integration/test_app_role_privileges.py` now loads `.env` via `load_dotenv()` and uses `veridict_*` DSN defaults — app-role privilege tests exercise the real runtime credentials.

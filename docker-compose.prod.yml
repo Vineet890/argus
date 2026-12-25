@@ -26,7 +26,7 @@ services:
     mem_limit: 2048m
     pids_limit: 128
     volumes:
-      - argus_prod_pgdata:/var/lib/postgresql/data
+      - veridict_prod_pgdata:/var/lib/postgresql/data
     networks:
       - backend_internal
     security_opt:
@@ -76,4 +76,4 @@ networks:
     internal: true
 
 volumes:
-  argus_prod_pgdata:
+  veridict_prod_pgdata:

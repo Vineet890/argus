@@ -1,7 +1,7 @@
 """Independent review script:
-1. Verifies argus_runtime least-privilege & prohibited ops on live argus DB (rolled back).
+1. Verifies veridict_runtime least-privilege & prohibited ops on live veridict DB (rolled back).
 2. Spawns real uvicorn child process (finds ACTUAL Python worker PID, not trampoline!).
-3. Measures app RSS/CPU + docker stats argus-db + host RAM under:
+3. Measures app RSS/CPU + docker stats veridict-db + host RAM under:
    - Idle (/health, no ML loaded)
    - Normal investigation (real retrieval + cached models + real Groq)
    - Bounded concurrent load (4 threads x 16 requests)
@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 
-REPO = Path(r"C:\Users\Vineet Kumar\argus")
+REPO = Path(r"C:\Users\Vineet Kumar\veridict")
 sys.path.insert(0, str(REPO))
 
 import httpx
@@ -62,7 +62,7 @@ def find_tree_metrics(root_pid: int) -> tuple[int, float, float]:
 
 def docker_db_stats() -> str:
     return subprocess.check_output(
-        ["docker", "stats", "argus-db", "--no-stream", "--format", "cpu={{.CPUPerc}} mem={{.MemUsage}} pids={{.PIDs}}"],
+        ["docker", "stats", "veridict-db", "--no-stream", "--format", "cpu={{.CPUPerc}} mem={{.MemUsage}} pids={{.PIDs}}"],
         text=True,
     ).strip()
 
@@ -109,7 +109,7 @@ def main() -> None:
     runtime_url = os.environ["DATABASE_URL"]
     admin_url = os.environ["MIGRATION_DATABASE_URL"]
 
-    print("=== 1. LIVE RUNTIME ROLE VERIFICATION (main argus DB, rolled back) ===")
+    print("=== 1. LIVE RUNTIME ROLE VERIFICATION (main veridict DB, rolled back) ===")
     with psycopg.connect(runtime_url) as rconn:
         with rconn.cursor() as cur:
             cur.execute("SELECT session_user, current_user")
@@ -162,7 +162,7 @@ def main() -> None:
         os.environ["DATABASE_URL"] = temp_runtime_url
         migrate()
         with psycopg.connect(temp_admin_url, autocommit=True) as tc:
-            tc.execute("REVOKE CREATE ON SCHEMA public FROM argus_runtime")
+            tc.execute("REVOKE CREATE ON SCHEMA public FROM veridict_runtime")
         with psycopg.connect(admin_url) as src, psycopg.connect(temp_admin_url) as dst:
             with src.cursor() as sc, dst.cursor() as dc:
                 sc.execute("SELECT id, source_id, title, source_type, url, published_at, content_hash, raw_text, metadata FROM documents WHERE source_type='sec_10k' ORDER BY id")

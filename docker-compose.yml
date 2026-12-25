@@ -6,8 +6,8 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-argus}
-      POSTGRES_USER: ${POSTGRES_USER:-argus}
+      POSTGRES_DB: ${POSTGRES_DB:-veridict}
+      POSTGRES_USER: ${POSTGRES_USER:-veridict_admin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     command:
       - "postgres"
@@ -23,9 +23,9 @@ services:
     mem_limit: 896m
     pids_limit: 64
     volumes:
-      - argus_pgdata:/var/lib/postgresql/data
+      - veridict_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-argus} -d ${POSTGRES_DB:-argus}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-veridict_admin} -d ${POSTGRES_DB:-veridict}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -33,6 +33,6 @@ services:
       - no-new-privileges:true
 
 volumes:
-  argus_pgdata:
+  veridict_pgdata:
     external: true
-    name: argus_pgdata
+    name: veridict_pgdata
