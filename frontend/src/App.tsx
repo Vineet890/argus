@@ -5,20 +5,32 @@ import { Actor, AuditVerification, CostSummary, InvestigationRecord, SystemStatu
 import { Alert, AlertDescription } from "./components/ui/alert";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "./components/ui/card";
 import { Input } from "./components/ui/input";
-import { Separator } from "./components/ui/separator";
 import { InvestigationDetailView } from "./views/InvestigationDetailView";
 import { InvestigationsView } from "./views/InvestigationsView";
 import { SystemStatusView } from "./views/SystemStatusView";
 import { NotificationsBell } from "./views/NotificationsView";
 import { TraceView } from "./views/TraceView";
 
+export const BRAND = "VERIDICT";
+const TAGLINE = "Evidence-First Financial Risk Control Plane";
 const DISCLAIMER =
   "Decision-support demonstration — not a trading or investment instruction.";
 const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
 
 type View = "list" | "detail" | "system" | "trace";
+
+function humanError(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (typeof err === "string" && err) return err;
+  if (err && typeof err === "object") {
+    const o = err as Record<string, unknown>;
+    const d = o.detail ?? o.message;
+    if (typeof d === "string") return d;
+    if (Array.isArray(d)) return d.map(String).join(", ");
+  }
+  return fallback;
+}
 
 function useTheme(): ["light" | "dark", () => void] {
   const [theme, setTheme] = useState<"light" | "dark">(() => {
@@ -79,7 +91,7 @@ export default function App() {
       setPassword("");
       await refreshAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-in failed");
+      setError(humanError(err, "Sign-in failed"));
     }
   }
 
@@ -109,7 +121,7 @@ export default function App() {
       setShowCreate(false);
       await refreshAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Investigation failed");
+      setError(humanError(err, "Investigation failed"));
     }
   }
 
@@ -120,7 +132,7 @@ export default function App() {
       setSelected(detail);
       setView("detail");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load investigation");
+      setError(humanError(err, "Failed to load investigation"));
     }
   }
 
@@ -140,7 +152,7 @@ export default function App() {
       setSelected(updated);
       await refreshAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Approval action failed");
+      setError(humanError(err, "Approval action failed"));
     }
   }
 
@@ -153,201 +165,182 @@ export default function App() {
       setSelected(updated);
       await refreshAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Replay failed");
+      setError(humanError(err, "Replay failed"));
     }
   }
 
-  const navItem = (v: View, label: string, icon: React.ReactNode) => (
+  const navItem = (v: View, label: string) => (
     <button
       key={v}
       onClick={() => setView(v)}
-      className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
+      className={`w-full rounded-sm px-3 py-1.5 text-left text-[13px] font-medium transition-colors duration-[var(--motion-micro)] motion-micro cursor-pointer ${
         view === v
           ? "bg-accent text-accent-foreground"
           : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
       }`}
     >
-      {icon}
       {label}
     </button>
   );
 
   return (
-    <div className="mx-auto min-h-screen max-w-6xl px-4 py-6 sm:px-6">
-      {DEMO_MODE && (
-        <div className="mb-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-center text-xs font-medium text-warning">
-          DEMO MODE — Seeded data, no backend connected
-        </div>
-      )}
-      <div className="mb-4 rounded-md bg-primary px-4 py-2 text-center text-xs tracking-wide text-primary-foreground">
-        {DISCLAIMER}
-      </div>
-
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <ShieldCheck className="size-7 text-primary" />
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">VERIDICT</h1>
-            <p className="text-xs text-muted-foreground">
-              Evidence-First Financial Risk Control Plane
-            </p>
+    <div className="app-shell">
+      {/* 224px rail */}
+      <aside className="rail">
+        <div className="flex items-center gap-2 border-b px-4 py-3">
+          <ShieldCheck className="size-5 text-primary" />
+          <div className="min-w-0">
+            <div className="mono text-sm font-bold tracking-wide">{BRAND}</div>
+            <div className="truncate text-[10px] text-muted-foreground">{TAGLINE}</div>
           </div>
         </div>
-        {actor && (
-          <div className="flex items-center gap-3">
-            <Badge variant="secondary" className="mono">
-              {actor.username || actor.actor_id}
-              <span className="text-muted-foreground">· {actor.role}</span>
-            </Badge>
-            <NotificationsBell onCount={() => undefined} />
-            <Button variant="ghost" size="sm" onClick={toggleTheme}>
-              {theme === "dark" ? <Sun /> : <Moon />}
-            </Button>
-            <Button variant="outline" size="sm" onClick={refreshAll}>
-              Refresh
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleLogout}>
-              Sign Out
-            </Button>
-          </div>
-        )}
-      </header>
-
-      {error && (
-        <Alert variant="destructive" className="mb-4">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
-      {!actor ? (
-        <Card className="mx-auto max-w-md">
-          <CardHeader>
-            <CardTitle>Sign In</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              Accounts are provisioned server-side. No default admin password is
-              shipped.
-            </p>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground">
-                  Username
-                </label>
-                <Input
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  autoComplete="username"
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground">
-                  Password
-                </label>
-                <Input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="current-password"
-                  required
-                />
-              </div>
-              <Button type="submit" className="w-full">
-                Sign In
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      ) : (
-        <main className="space-y-6">
-          <nav className="flex items-center gap-1">
-            {navItem("list", "Investigations", <ListChecks className="size-4" />)}
-            {navItem("system", "System & Audit", <Activity className="size-4" />)}
+        {actor ? (
+          <nav className="flex-1 space-y-0.5 overflow-y-auto p-2">
+            {navItem("list", "Investigations")}
+            {navItem("system", "System & Audit")}
           </nav>
-          <Separator />
+        ) : (
+          <div className="flex-1" />
+        )}
+        <div className="border-t px-4 py-3">
+          {actor ? (
+            <div className="space-y-1">
+              <Badge variant="secondary" className="mono w-full justify-start">
+                <span className="truncate">{actor.username || actor.actor_id}</span>
+                <span className="text-muted-foreground">· {actor.role}</span>
+              </Badge>
+              <Button variant="ghost" size="sm" className="w-full justify-start" onClick={handleLogout}>
+                Sign Out
+              </Button>
+            </div>
+          ) : (
+            <p className="text-[10px] leading-relaxed text-muted-foreground">
+              Accounts provisioned server-side.
+            </p>
+          )}
+        </div>
+      </aside>
 
-          {view === "list" && (
-            <>
-              {showCreate && (
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-base">Submit Investigation</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <form
-                      onSubmit={handleCreateInvestigation}
-                      className="flex flex-col gap-3 sm:flex-row sm:items-end"
-                    >
-                      <div className="flex-1 space-y-1.5">
-                        <label className="text-xs font-medium text-muted-foreground">
+      {/* Fluid primary column */}
+      <div className="layout-primary flex min-w-0 flex-col">
+        {/* 48px sticky command bar */}
+        <div className="command-bar">
+          {DEMO_MODE && (
+            <Badge variant="outline" className="border-warning/50 text-warning">
+              DEMO
+            </Badge>
+          )}
+          <span className="hidden text-[11px] text-muted-foreground sm:inline">
+            {DISCLAIMER}
+          </span>
+          <div className="ml-auto flex items-center gap-1.5">
+            {actor && <NotificationsBell onCount={() => undefined} />}
+            {actor && (
+              <Button variant="ghost" size="sm" onClick={refreshAll}>
+                Refresh
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" onClick={toggleTheme} aria-label="Toggle theme">
+              {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </Button>
+          </div>
+        </div>
+
+        <main className="flex-1 px-4 py-4 sm:px-6">
+          {error && (
+            <Alert variant="destructive" className="mb-4 motion-micro">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+
+          {!actor ? (
+            <div className="mx-auto mt-16 max-w-sm">
+              <h2 className="mb-1 text-lg font-semibold">Sign In</h2>
+              <p className="mb-4 text-xs text-muted-foreground">
+                Accounts are provisioned server-side. No default admin password is shipped.
+              </p>
+              <form onSubmit={handleLogin} className="space-y-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    Username
+                  </label>
+                  <Input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    Password
+                  </label>
+                  <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+                </div>
+                <Button type="submit" className="w-full">Sign In</Button>
+              </form>
+            </div>
+          ) : (
+            <div className="motion-view">
+              {view === "list" && (
+                <>
+                  {showCreate && (
+                    <form onSubmit={handleCreateInvestigation} className="mb-3 flex flex-col gap-2 rounded-sm border p-3 motion-micro sm:flex-row sm:items-end">
+                      <div className="flex-1 space-y-1">
+                        <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                           Event headline
                         </label>
-                        <Input
-                          value={headline}
-                          onChange={(e) => setHeadline(e.target.value)}
-                          maxLength={500}
-                          required
-                        />
+                        <Input value={headline} onChange={(e) => setHeadline(e.target.value)} maxLength={500} required />
                       </div>
                       <div className="flex gap-2">
-                        <Button type="submit" disabled={actor.role === "viewer"}>
+                        <Button type="submit" size="sm" disabled={actor.role === "viewer"}>
                           Run Investigation
                         </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => setShowCreate(false)}
-                        >
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setShowCreate(false)}>
                           Cancel
                         </Button>
                       </div>
                     </form>
-                  </CardContent>
-                </Card>
+                  )}
+                  <InvestigationsView
+                    actor={actor}
+                    items={items}
+                    onSelect={handleSelect}
+                    onCreateNew={() => setShowCreate(true)}
+                  />
+                </>
               )}
-              <InvestigationsView
-                actor={actor}
-                items={items}
-                onSelect={handleSelect}
-                onCreateNew={() => setShowCreate(true)}
-              />
-            </>
-          )}
 
-          {view === "detail" && selected && (
-            <InvestigationDetailView
-              actor={actor}
-              investigation={selected}
-              onBack={() => setView("list")}
-              onApproval={handleApproval}
-              onReplay={handleReplay}
-              onShowTrace={() => {
-                setTraceInvestigationId(selected.investigation_id);
-                setView("trace");
-              }}
-            />
-          )}
+              {view === "detail" && selected && (
+                <InvestigationDetailView
+                  actor={actor}
+                  investigation={selected}
+                  onBack={() => setView("list")}
+                  onApproval={handleApproval}
+                  onReplay={handleReplay}
+                  onShowTrace={() => {
+                    setTraceInvestigationId(selected.investigation_id);
+                    setView("trace");
+                  }}
+                />
+              )}
 
-          {view === "trace" && traceInvestigationId && (
-            <TraceView
-              investigationId={traceInvestigationId}
-              onBack={() => setView("detail")}
-            />
-          )}
+              {view === "trace" && traceInvestigationId && (
+                <TraceView investigationId={traceInvestigationId} onBack={() => setView("detail")} />
+              )}
 
-          {view === "system" && (
-            <SystemStatusView
-              status={status}
-              audit={audit}
-              costs={costs}
-              onRefresh={refreshAll}
-              theme={theme}
-              onToggleTheme={toggleTheme}
-            />
+              {view === "system" && (
+                <SystemStatusView
+                  status={status}
+                  audit={audit}
+                  costs={costs}
+                  onRefresh={refreshAll}
+                  theme={theme}
+                  onToggleTheme={toggleTheme}
+                />
+              )}
+            </div>
           )}
         </main>
-      )}
+
+        {/* Single-line legal footer */}
+        <footer className="legal-footer">{DISCLAIMER} · {BRAND} is a decision-support demonstration.</footer>
+      </div>
     </div>
   );
 }

@@ -2,57 +2,72 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* VERIDICT art direction — Ink / Daylight.
+   Institutional control-plane: hairline rules, dense tables, mono numerics,
+   one signal accent. No gradients, glass, emoji, or shadow soup. */
+
 :root {
-  --background: oklch(0.985 0.002 247);
-  --foreground: oklch(0.21 0.02 260);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.02 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.02 260);
-  --primary: oklch(0.55 0.18 255);
-  --primary-foreground: oklch(0.985 0.002 247);
-  --secondary: oklch(0.96 0.005 247);
-  --secondary-foreground: oklch(0.28 0.02 260);
-  --muted: oklch(0.96 0.005 247);
-  --muted-foreground: oklch(0.52 0.02 260);
-  --accent: oklch(0.95 0.01 255);
-  --accent-foreground: oklch(0.3 0.05 255);
-  --destructive: oklch(0.58 0.22 27);
-  --destructive-foreground: oklch(0.985 0.002 247);
-  --border: oklch(0.9 0.008 250);
-  --input: oklch(0.9 0.008 250);
-  --ring: oklch(0.55 0.18 255);
-  --success: oklch(0.62 0.17 155);
-  --success-foreground: oklch(0.985 0.002 247);
-  --warning: oklch(0.75 0.16 75);
+  /* Daylight */
+  --background: oklch(0.972 0.004 95);
+  --foreground: oklch(0.22 0.015 260);
+  --card: oklch(0.985 0.003 95);
+  --card-foreground: oklch(0.22 0.015 260);
+  --popover: oklch(0.99 0.003 95);
+  --popover-foreground: oklch(0.22 0.015 260);
+  --primary: oklch(0.42 0.11 258);
+  --primary-foreground: oklch(0.97 0.004 95);
+  --secondary: oklch(0.945 0.006 95);
+  --secondary-foreground: oklch(0.3 0.02 260);
+  --muted: oklch(0.945 0.006 95);
+  --muted-foreground: oklch(0.5 0.02 260);
+  --accent: oklch(0.92 0.02 258);
+  --accent-foreground: oklch(0.32 0.08 258);
+  --destructive: oklch(0.55 0.2 27);
+  --destructive-foreground: oklch(0.97 0.004 95);
+  --border: oklch(0.87 0.008 95);
+  --input: oklch(0.87 0.008 95);
+  --ring: oklch(0.42 0.11 258);
+  /* Discrete severity scale — labeled, never gradient */
+  --success: oklch(0.55 0.13 160);
+  --success-foreground: oklch(0.97 0.004 95);
+  --warning: oklch(0.68 0.14 75);
   --warning-foreground: oklch(0.25 0.05 60);
-  --radius: 0.5rem;
+  --info: oklch(0.5 0.1 258);
+  --info-foreground: oklch(0.97 0.004 95);
+  --radius: 0.25rem;
+  /* Motion budget: 120–160ms micro, 200ms view, one-time verify sweep */
+  --motion-micro: 140ms;
+  --motion-view: 200ms;
+  --motion-sweep: 900ms;
 }
 
 .dark {
-  --background: oklch(0.16 0.015 260);
-  --foreground: oklch(0.93 0.005 250);
-  --card: oklch(0.2 0.018 260);
-  --card-foreground: oklch(0.93 0.005 250);
-  --popover: oklch(0.2 0.018 260);
-  --popover-foreground: oklch(0.93 0.005 250);
-  --primary: oklch(0.65 0.16 255);
+  /* Ink */
+  --background: oklch(0.15 0.012 260);
+  --foreground: oklch(0.92 0.006 250);
+  --card: oklch(0.185 0.014 260);
+  --card-foreground: oklch(0.92 0.006 250);
+  --popover: oklch(0.19 0.014 260);
+  --popover-foreground: oklch(0.92 0.006 250);
+  --primary: oklch(0.72 0.12 255);
   --primary-foreground: oklch(0.15 0.02 260);
-  --secondary: oklch(0.26 0.02 260);
-  --secondary-foreground: oklch(0.9 0.005 250);
-  --muted: oklch(0.26 0.02 260);
-  --muted-foreground: oklch(0.68 0.015 255);
-  --accent: oklch(0.28 0.04 255);
-  --accent-foreground: oklch(0.9 0.01 255);
-  --destructive: oklch(0.62 0.21 25);
-  --destructive-foreground: oklch(0.985 0.002 247);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.65 0.16 255);
-  --success: oklch(0.72 0.17 160);
+  --secondary: oklch(0.24 0.016 260);
+  --secondary-foreground: oklch(0.88 0.006 250);
+  --muted: oklch(0.24 0.016 260);
+  --muted-foreground: oklch(0.66 0.015 255);
+  --accent: oklch(0.27 0.04 258);
+  --accent-foreground: oklch(0.9 0.02 255);
+  --destructive: oklch(0.65 0.2 25);
+  --destructive-foreground: oklch(0.97 0.004 95);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.72 0.12 255);
+  --success: oklch(0.72 0.15 160);
   --success-foreground: oklch(0.15 0.03 160);
-  --warning: oklch(0.8 0.15 80);
+  --warning: oklch(0.78 0.14 80);
   --warning-foreground: oklch(0.2 0.04 70);
+  --info: oklch(0.72 0.1 255);
+  --info-foreground: oklch(0.15 0.02 260);
 }
 
 @theme inline {
@@ -79,32 +94,139 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, monospace;
 }
 
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-  html {
-    color-scheme: light;
-  }
-  html.dark {
-    color-scheme: dark;
-  }
-  body {
-    @apply bg-background text-foreground antialiased;
-    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  }
+html {
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
-@layer utilities {
-  .mono {
-    font-family: ui-monospace, "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-    font-size: 0.75rem;
-    letter-spacing: -0.01em;
+body {
+  background: var(--background);
+  color: var(--foreground);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Motion budget — micro 140ms, view 200ms, sweep one-time */
+@media (prefers-reduced-motion: no-preference) {
+  .motion-micro { transition-duration: var(--motion-micro); }
+  .motion-view  { transition-duration: var(--motion-view); }
+  .verify-sweep {
+    animation: verify-sweep var(--motion-sweep) ease-out 1;
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+@keyframes verify-sweep {
+  from { clip-path: inset(0 100% 0 0); }
+  to   { clip-path: inset(0 0 0 0); }
+}
+
+/* Dense table numerics — tabular mono, right-aligned */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.mono { font-family: var(--font-mono); }
+
+/* KPI hairline band — rules, never equal cards */
+.kpi-band {
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.kpi-cell {
+  flex: 1 1 0;
+  padding: 0.625rem 1rem;
+  border-right: 1px solid var(--border);
+  min-width: 0;
+}
+.kpi-cell:last-child { border-right: none; }
+.kpi-label {
+  font-size: 0.625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.kpi-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+
+/* 224px rail + 48px command bar + legal footer */
+.app-shell { display: flex; min-height: 100vh; }
+.rail {
+  width: 224px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+.command-bar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 1rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+}
+.legal-footer {
+  border-top: 1px solid var(--border);
+  padding: 0.375rem 1rem;
+  font-size: 0.625rem;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Asymmetric layout: fluid primary + 300px context column */
+.layout-primary { flex: 1 1 auto; min-width: 0; }
+.layout-context {
+  width: 300px;
+  flex-shrink: 0;
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  max-height: calc(100vh - 48px);
+  position: sticky;
+  top: 48px;
+}
+
+/* Dense table */
+.dense-table th {
+  font-size: 0.625rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  font-weight: 500;
+  padding: 0.375rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.dense-table td {
+  padding: 0.375rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8125rem;
+}
+.dense-table tbody tr { transition: background var(--motion-micro); }
+.dense-table tbody tr:hover { background: var(--accent); }

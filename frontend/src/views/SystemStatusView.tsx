@@ -58,7 +58,7 @@ export function SystemStatusView({
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="space-y-4">
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-base">System</CardTitle>
@@ -195,7 +195,7 @@ export function SystemStatusView({
             <CardTitle className="text-base">LLM Cost Ledger (est.)</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-4 sm:grid-cols-4">
+            <div className="flex divide-x divide-border overflow-x-auto">
               <StatusRow label="Investigations">
                 <Mono>{costs.investigation_count}</Mono>
               </StatusRow>

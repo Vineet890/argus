@@ -43,7 +43,8 @@ export function InvestigationDetailView({
   const canAct = actor.role !== "viewer";
 
   return (
-    <div className="space-y-6">
+    <div className="flex gap-4">
+    <div className="layout-primary space-y-6">
       <div className="flex items-start gap-3">
         <Button variant="ghost" size="icon" onClick={onBack} aria-label="Back">
           <ArrowLeft />
@@ -202,7 +203,8 @@ export function InvestigationDetailView({
           )}
         </CardContent>
       </Card>
-
+      </div>
+      <aside className="layout-context space-y-4">
       {inv.approvals.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
@@ -334,6 +336,7 @@ export function InvestigationDetailView({
           )}
         </CardContent>
       </Card>
+      </aside>
     </div>
   );
 }
