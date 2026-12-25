@@ -1,6 +1,6 @@
 """Read-only database inspection script."""
 import sys
-sys.path.insert(0, r"C:\Users\Vineet Kumar\argus")
+sys.path.insert(0, r"C:\Users\Vineet Kumar\veridict")
 from packages.db.connection import get_connection
 
 conn = get_connection()

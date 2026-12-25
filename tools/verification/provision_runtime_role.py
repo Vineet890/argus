@@ -1,4 +1,4 @@
-"""Provision non-superuser argus_runtime login role and update .env safely without printing secrets."""
+"""Provision non-superuser veridict_runtime login role and update .env safely without printing secrets."""
 from __future__ import annotations
 
 import secrets
@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 
-REPO = Path(r"C:\Users\Vineet Kumar\argus")
+REPO = Path(r"C:\Users\Vineet Kumar\veridict")
 sys.path.insert(0, str(REPO))
 
 import psycopg
@@ -35,8 +35,8 @@ os.environ["MIGRATION_DATABASE_URL"] = mig_url
 applied = migrate()
 print("MIGRATIONS_APPLIED:", applied)
 
-# 3. Create/rotate argus_runtime with a CSPRNG password (never printed!).
-runtime_user = "argus_runtime"
+# 3. Create/rotate veridict_runtime with a CSPRNG password (never printed!).
+runtime_user = "veridict_runtime"
 runtime_pw = secrets.token_urlsafe(32)
 
 with psycopg.connect(mig_url, autocommit=True) as conn:
@@ -50,7 +50,7 @@ with psycopg.connect(mig_url, autocommit=True) as conn:
                     "NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {}"
                 ).format(sql.Identifier(runtime_user), sql.Literal(runtime_pw))
             )
-            print("ROLE_UPDATED: argus_runtime")
+            print("ROLE_UPDATED: veridict_runtime")
         else:
             cur.execute(
                 sql.SQL(
@@ -58,9 +58,9 @@ with psycopg.connect(mig_url, autocommit=True) as conn:
                     "NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {}"
                 ).format(sql.Identifier(runtime_user), sql.Literal(runtime_pw))
             )
-            print("ROLE_CREATED: argus_runtime")
+            print("ROLE_CREATED: veridict_runtime")
         cur.execute(
-            sql.SQL("GRANT argus_app TO {}").format(sql.Identifier(runtime_user))
+            sql.SQL("GRANT veridict_app TO {}").format(sql.Identifier(runtime_user))
         )
         # Explicitly revoke CREATE on public schema from runtime/PUBLIC if needed.
         cur.execute(
@@ -72,7 +72,7 @@ with psycopg.connect(mig_url, autocommit=True) as conn:
 # 4. Build runtime DATABASE_URL pointing to 127.0.0.1 and write back to .env safely.
 host = parsed.hostname or "127.0.0.1"
 port = parsed.port or 5432
-dbname = parsed.path or "/argus"
+dbname = parsed.path or "/veridict"
 runtime_netloc = f"{runtime_user}:{runtime_pw}@{host}:{port}"
 runtime_url = urlunparse(parsed._replace(netloc=runtime_netloc))
 
@@ -97,7 +97,7 @@ if not saw_mig:
 env_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
 print("ENV_UPDATED_SAFELY: keys=DATABASE_URL(runtime),MIGRATION_DATABASE_URL(admin)")
 
-# 5. Independently verify actual runtime permissions using the new argus_runtime URL!
+# 5. Independently verify actual runtime permissions using the new veridict_runtime URL!
 with psycopg.connect(runtime_url) as rconn:
     with rconn.cursor() as cur:
         cur.execute("SELECT session_user, current_user")

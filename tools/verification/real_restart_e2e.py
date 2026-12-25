@@ -1,4 +1,4 @@
-"""Real OS process termination & restart E2E test using non-superuser argus_runtime."""
+"""Real OS process termination & restart E2E test using non-superuser veridict_runtime."""
 from __future__ import annotations
 
 import os
@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 
-REPO = Path(r"C:\Users\Vineet Kumar\argus")
+REPO = Path(r"C:\Users\Vineet Kumar\veridict")
 sys.path.insert(0, str(REPO))
 
 import httpx
@@ -118,16 +118,16 @@ def main() -> None:
         applied = migrate()
         print("RESTART_E2E_MIGRATIONS:", applied)
 
-        # Confirm argus_runtime is non-superuser on the temp DB too.
+        # Confirm veridict_runtime is non-superuser on the temp DB too.
         with psycopg.connect(temp_admin_url, autocommit=True) as tconn:
             with tconn.cursor() as cur:
-                cur.execute("REVOKE CREATE ON SCHEMA public FROM argus_runtime")
+                cur.execute("REVOKE CREATE ON SCHEMA public FROM veridict_runtime")
         with psycopg.connect(temp_runtime_url) as rconn:
             with rconn.cursor() as cur:
                 cur.execute("SELECT session_user, current_user")
                 print("TEMP_DB_RUNTIME_USER:", cur.fetchone())
 
-        # Copy 2 real sec_10k docs read-only from main argus DB using admin connection.
+        # Copy 2 real sec_10k docs read-only from main veridict DB using admin connection.
         with psycopg.connect(admin_base) as src, psycopg.connect(temp_admin_url) as dst:
             with src.cursor() as sc, dst.cursor() as dc:
                 sc.execute(

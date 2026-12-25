@@ -1,6 +1,6 @@
 """App-role privilege integration tests — the blind spot that hid 0007.
 
-Connects as argus_app (the runtime role), NOT the privileged migration role,
+Connects as veridict_app (the runtime role), NOT the privileged migration role,
 and asserts the surfaces the UI depends on do not raise InsufficientPrivilege.
 Also asserts WORM writes still fail (least-privilege both directions).
 """
@@ -11,11 +11,14 @@ import os
 
 import psycopg
 import pytest
+from dotenv import load_dotenv
+
+load_dotenv()
 
 pytestmark = pytest.mark.integration
 
 APP_DSN = os.environ.get(
-    "DATABASE_URL", "postgresql://argus_runtime:argus_runtime@localhost:5432/argus"
+    "DATABASE_URL", "postgresql://veridict_runtime:veridict_runtime@localhost:5432/veridict"
 )
 
 

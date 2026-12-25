@@ -1,12 +1,12 @@
-"""Verify existing data intact, immutability triggers, and argus_app least-privilege."""
+"""Verify existing data intact, immutability triggers, and veridict_app least-privilege."""
 import os
 import sys
 from uuid import uuid4
-sys.path.insert(0, r"C:\Users\Vineet Kumar\argus")
+sys.path.insert(0, r"C:\Users\Vineet Kumar\veridict")
 from dotenv import load_dotenv
 import psycopg
 
-load_dotenv(r"C:\Users\Vineet Kumar\argus\.env")
+load_dotenv(r"C:\Users\Vineet Kumar\veridict\.env")
 url = os.environ["DATABASE_URL"]
 
 with psycopg.connect(url) as conn:
@@ -48,19 +48,19 @@ with psycopg.connect(url) as conn:
             print("TRIGGER_DELETE_BLOCKED:", type(exc).__name__, str(exc).splitlines()[0])
             cur.execute("ROLLBACK TO SAVEPOINT sp_del")
 
-        # Verify argus_app role privileges strictly.
-        cur.execute("SET LOCAL ROLE argus_app")
+        # Verify veridict_app role privileges strictly.
+        cur.execute("SET LOCAL ROLE veridict_app")
         try:
             cur.execute("SAVEPOINT sp_role_del")
             cur.execute("DELETE FROM audit_events WHERE sequence_number = 999999")
-            print("FAIL: argus_app DELETE audit_events succeeded!")
+            print("FAIL: veridict_app DELETE audit_events succeeded!")
         except Exception as exc:
             print("ROLE_DELETE_AUDIT_BLOCKED:", type(exc).__name__, str(exc).splitlines()[0])
             cur.execute("ROLLBACK TO SAVEPOINT sp_role_del")
         try:
             cur.execute("SAVEPOINT sp_role_del_inv")
             cur.execute("DELETE FROM investigations WHERE investigation_id = 'nope'")
-            print("FAIL: argus_app DELETE investigations succeeded!")
+            print("FAIL: veridict_app DELETE investigations succeeded!")
         except Exception as exc:
             print("ROLE_DELETE_INV_BLOCKED:", type(exc).__name__, str(exc).splitlines()[0])
             cur.execute("ROLLBACK TO SAVEPOINT sp_role_del_inv")

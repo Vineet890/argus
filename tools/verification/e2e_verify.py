@@ -1,6 +1,6 @@
 """Full end-to-end durable Postgres verification against an isolated temp DB.
 
-Never pollutes the real `argus` database's append-only audit ledger!
+Never pollutes the real `veridict` database's append-only audit ledger!
 Measures real process RSS memory and request latencies at each stage.
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 
-REPO = Path(r"C:\Users\Vineet Kumar\argus")
+REPO = Path(r"C:\Users\Vineet Kumar\veridict")
 sys.path.insert(0, str(REPO))
 
 from dotenv import load_dotenv

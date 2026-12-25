@@ -1,13 +1,13 @@
 """Verify migrations 0001, 0002, 0003 on a clean temp DB AND verify trigger/role protections."""
 import os
 import sys
-sys.path.insert(0, r"C:\Users\Vineet Kumar\argus")
+sys.path.insert(0, r"C:\Users\Vineet Kumar\veridict")
 from pathlib import Path
 from dotenv import load_dotenv
 import psycopg
 from psycopg import sql
 
-load_dotenv(r"C:\Users\Vineet Kumar\argus\.env")
+load_dotenv(r"C:\Users\Vineet Kumar\veridict\.env")
 base_url = os.environ["DATABASE_URL"]
 temp_db = "argus_clean_mig_test"
 

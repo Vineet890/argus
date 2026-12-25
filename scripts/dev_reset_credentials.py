@@ -26,7 +26,7 @@ def main() -> None:
     if not pw:
         sys.exit("Set VERIDICT_DEV_PASSWORD (env only — never commit it).")
     url = os.environ.get(
-        "DATABASE_URL", "postgresql://argus:argus@localhost:5432/argus"
+        "DATABASE_URL", "postgresql://veridict_admin:veridict@localhost:5432/veridict"
     )
     h = hash_password(pw)
     with psycopg.connect(url) as conn:
