@@ -237,9 +237,9 @@ export default function App() {
         {/* 48px sticky command bar */}
         <div className="command-bar">
           {DEMO_MODE && (
-            <Badge variant="outline" className="border-warning/50 text-warning">
+            <span className="demo-strip rounded-sm px-2 py-0.5 text-[10px] font-semibold tracking-widest">
               DEMO
-            </Badge>
+            </span>
           )}
           <span className="hidden text-[11px] text-muted-foreground sm:inline">
             {DISCLAIMER}
