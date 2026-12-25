@@ -100,6 +100,10 @@ def main() -> None:
             _snap(page, f"{tag}-workbench")
 
             # detail view
+            try:
+                page.wait_for_selector("table tbody tr", timeout=25000)
+            except Exception:
+                pass
             row = page.locator("table tbody tr").first
             if row.count():
                 row.click()
@@ -126,6 +130,10 @@ def main() -> None:
         p2.get_by_role("button", name="Sign In").click()
         p2.locator("aside").wait_for(state="visible", timeout=15000)
         p2.wait_for_timeout(600)
+        try:
+            p2.wait_for_selector("table tbody tr", timeout=25000)
+        except Exception:
+            pass
         row = p2.locator("table tbody tr").first
         if row.count():
             row.click()

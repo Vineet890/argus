@@ -143,7 +143,7 @@ export function SystemStatusView({
               <>
                 <Badge
                   variant={audit.valid ? "success" : "destructive"}
-                  className="mono"
+                  className="mono verify-sweep"
                 >
                   {audit.valid ? (
                     <CheckCircle2 />

@@ -43,18 +43,22 @@ export function InvestigationsView({ actor, items, onSelect, onCreateNew }: Prop
         <div className="kpi-cell">
           <div className="kpi-label">Total</div>
           <div className="kpi-value num">{items.length}</div>
+          <div className="kpi-provenance">in tenant scope</div>
         </div>
         <div className="kpi-cell">
           <div className="kpi-label">Open</div>
           <div className="kpi-value num">{open}</div>
+          <div className="kpi-provenance">in tenant scope</div>
         </div>
         <div className="kpi-cell">
           <div className="kpi-label">Abstained</div>
           <div className="kpi-value num">{abstain}</div>
+          <div className="kpi-provenance">in tenant scope</div>
         </div>
         <div className="kpi-cell">
           <div className="kpi-label">Fixture / Fallback</div>
           <div className="kpi-value num">{flagged}</div>
+          <div className="kpi-provenance">in tenant scope</div>
         </div>
       </div>
 
