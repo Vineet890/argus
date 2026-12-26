@@ -224,6 +224,9 @@ class InvestigationService:
         fx_snapshots: list[Any] | None = None,
         allow_fixture_prices: bool = False,
     ) -> dict[str, Any]:
+        from packages.core.structured_logging import set_log_context
+
+        set_log_context(actor.actor_id, actor.tenant_id)
         require_role(actor, Role.ANALYST)
         stored_event, _ = self.submit_event(actor, event)
         # Always namespace idempotency keys by tenant to prevent cross-tenant IDOR collisions.
@@ -581,6 +584,9 @@ class InvestigationService:
         reason: str,
         idempotency_key: str,
     ) -> ApprovalAction:
+        from packages.core.structured_logging import set_log_context
+
+        set_log_context(actor.actor_id, actor.tenant_id)
         require_role(actor, Role.APPROVER)
         scoped_key = f"{actor.tenant_id}:{investigation_id}:{idempotency_key}"
         if self.store is not None:

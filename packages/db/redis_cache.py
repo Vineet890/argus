@@ -71,7 +71,16 @@ class RedisCacheClient:
     def get(self, key: str) -> str | None:
         try:
             c = self._conn()
-            return c.get(key) if c is not None else None
+            if c is None:
+                return None
+            value = c.get(key)
+            try:
+                from packages.core import prom_metrics
+
+                prom_metrics.observe_cache("get", hit=value is not None)
+            except Exception:  # noqa: BLE001
+                pass
+            return value
         except Exception:  # noqa: BLE001
             return None
 

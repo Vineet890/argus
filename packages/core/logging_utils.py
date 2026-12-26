@@ -69,11 +69,27 @@ class JsonLogFormatter(logging.Formatter):
         return json.dumps(payload, sort_keys=True, ensure_ascii=True, default=str)
 
 
+def _resolve_formatter() -> logging.Formatter:
+    """Pick the structured formatter (lazy import avoids a module cycle)."""
+    try:
+        from packages.core.config import get_settings
+        from packages.core.structured_logging import (
+            StructuredJsonFormatter,
+            _TextFormatter,
+            resolve_log_format,
+        )
+
+        fmt = resolve_log_format(get_settings().env)
+    except Exception:  # noqa: BLE001 -- logging must never break imports
+        return JsonLogFormatter()
+    return StructuredJsonFormatter() if fmt == "json" else _TextFormatter()
+
+
 def get_logger(name: str) -> logging.Logger:
     logger = logging.getLogger(name)
     if not logger.handlers:
         handler = logging.StreamHandler()
-        handler.setFormatter(JsonLogFormatter())
+        handler.setFormatter(_resolve_formatter())
         logger.addHandler(handler)
         logger.setLevel(logging.INFO)
         logger.propagate = False

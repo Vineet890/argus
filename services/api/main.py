@@ -14,7 +14,10 @@ load_dotenv()  # Load .env before importing modules that may read environment va
 from packages.core.auth import AuthService  # noqa: E402
 from packages.core.config import Settings, get_settings, validate_required_secrets  # noqa: E402
 from packages.core.service import InvestigationService  # noqa: E402
-from services.api.middleware import ActorRateLimitMiddleware  # noqa: E402
+from services.api.middleware import (  # noqa: E402
+    ActorRateLimitMiddleware,
+    PrometheusMetricsMiddleware,
+)
 from services.api.routes import router  # noqa: E402
 from services.api.security import (  # noqa: E402
     BodySizeLimitMiddleware,
@@ -32,6 +35,11 @@ def create_app(
     cfg = settings or get_settings()
     validate_required_secrets(cfg)
     is_prod = cfg.env == "production"
+    from packages.core.structured_logging import configure_logging
+    from packages.core import otel as _otel
+
+    configure_logging(cfg.env)
+    _otel.setup_tracing(cfg.env)
     use_postgres = cfg.env != "test" and bool(os.getenv("DATABASE_URL"))
 
     app = FastAPI(
@@ -97,6 +105,7 @@ def create_app(
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "X-Correlation-ID"],
     )
+    app.add_middleware(PrometheusMetricsMiddleware)
 
     @app.exception_handler(Exception)
     async def safe_exception_handler(request: Request, exc: Exception) -> JSONResponse:
@@ -138,6 +147,22 @@ def create_app(
     # Mount both unversioned (compatibility) and /v1 versioned routes.
     app.include_router(router)
     app.include_router(router, prefix="/v1")
+
+    from packages.core import prom_metrics
+    from packages.core import otel as _otel_mod
+
+    _otel_mod.instrument_app(app)
+
+    if prom_metrics.metrics_enabled():
+        from fastapi.responses import Response
+
+        @app.get("/metrics", include_in_schema=False)
+        def metrics_endpoint() -> Response:
+            return Response(
+                content=prom_metrics.generate_latest(),
+                media_type=prom_metrics.CONTENT_TYPE_LATEST,
+            )
+
     return app
 
 

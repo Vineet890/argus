@@ -41,6 +41,86 @@ _SECRET_VALUE_RE = re.compile(
 _MAX_ATTR_CHARS = 2000
 
 
+def _otel_start_span(name: str) -> Any:
+    """Start an OTel span if telemetry is configured; None-safe."""
+    try:
+        from packages.core import otel
+
+        t = otel.tracer()
+        return t.start_span(name) if t is not None else None
+    except Exception:  # noqa: BLE001 -- telemetry must never break tracing
+        return None
+
+
+def _otel_end_span(
+    span: Any,
+    stage: str,
+    start_mono: float,
+    *,
+    error: str | None = None,
+    tok_in: int = 0,
+    tok_out: int = 0,
+    spans: list[dict[str, Any]] | None = None,
+) -> None:
+    """End an OTel span with stage/token/model attributes; fail-open."""
+    if span is None:
+        return
+    try:
+        latency_ms = round((time.perf_counter() - start_mono) * 1000.0, 2)
+        span.set_attribute("stage", stage)
+        span.set_attribute("latency_ms", latency_ms)
+        span.set_attribute("prompt_tokens", int(tok_in))
+        span.set_attribute("completion_tokens", int(tok_out))
+        models = sorted(
+            {str(s.get("model")) for s in (spans or []) if s.get("model")}
+        )
+        if models:
+            span.set_attribute("model_name", ",".join(models))
+        if error:
+            span.set_attribute("error", error)
+            try:
+                from opentelemetry.trace import Status, StatusCode
+
+                span.set_status(Status(StatusCode.ERROR, error))
+            except Exception:  # noqa: BLE001
+                pass
+        span.end()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _otel_gateway_span(
+    *,
+    provider: str,
+    model: str,
+    success: bool,
+    latency_ms: float,
+    tokens_in: int,
+    tokens_out: int,
+) -> None:
+    """Record an already-completed LLM attempt as an OTel span."""
+    try:
+        from opentelemetry import trace as _trace
+        from opentelemetry.trace import Status, StatusCode
+
+        tracer = _trace.get_tracer("veridict")
+        now_ns = time.time_ns()
+        span = tracer.start_span(
+            "veridict.llm.provider_attempt",
+            start_time=now_ns - int(latency_ms * 1_000_000),
+        )
+        span.set_attribute("provider", provider)
+        span.set_attribute("model_name", model)
+        span.set_attribute("prompt_tokens", int(tokens_in))
+        span.set_attribute("completion_tokens", int(tokens_out))
+        span.set_attribute("latency_ms", round(latency_ms, 2))
+        if not success:
+            span.set_status(Status(StatusCode.ERROR, "provider attempt failed"))
+        span.end(end_time=now_ns)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def estimate_cost_usd(provider: str, tokens_in: int, tokens_out: int) -> float:
     in_rate, out_rate = PROVIDER_PRICING_PER_1M.get(provider, DEFAULT_PRICING)
     return round(
@@ -164,6 +244,9 @@ class TraceCollector:
         start = time.perf_counter()
         wall_start = datetime.now(timezone.utc)
         parent = self._span_stack[-1] if self._span_stack else self.ensure_root()
+        tok_in0, tok_out0 = self.total_tokens_in, self.total_tokens_out
+        spans0 = len(self.spans)
+        otel_span = _otel_start_span(f"veridict.node.{name}")
         try:
             yield
         except BaseException as exc:  # record then re-raise
@@ -179,6 +262,12 @@ class TraceCollector:
                 wall_start=wall_start,
                 wall_end=datetime.now(timezone.utc),
             )
+            _otel_end_span(
+                otel_span, name, start, error=type(exc).__name__,
+                tok_in=self.total_tokens_in - tok_in0,
+                tok_out=self.total_tokens_out - tok_out0,
+                spans=self.spans[spans0:],
+            )
             # patch span_id linkage: _new_span generates its own id; keep stack consistent
             raise
         else:
@@ -191,6 +280,12 @@ class TraceCollector:
                 end_mono=end,
                 wall_start=wall_start,
                 wall_end=datetime.now(timezone.utc),
+            )
+            _otel_end_span(
+                otel_span, name, start,
+                tok_in=self.total_tokens_in - tok_in0,
+                tok_out=self.total_tokens_out - tok_out0,
+                spans=self.spans[spans0:],
             )
 
     def gateway_attempt(
@@ -229,6 +324,10 @@ class TraceCollector:
             attributes={"chain_index": chain_index, "cassette_hit": cassette_hit},
             wall_start=_dt.fromtimestamp(wall_start, tz=timezone.utc),
             wall_end=wall_end,
+        )
+        _otel_gateway_span(
+            provider=provider, model=model, success=success,
+            latency_ms=latency_ms, tokens_in=tokens_in, tokens_out=tokens_out,
         )
 
     def gateway_event(self, *, name: str, fields: dict[str, Any]) -> None:

@@ -87,6 +87,18 @@ class _BoundedPool:
             with self._lock:
                 self._created = max(0, self._created - 1)
 
+    def active_count(self) -> int:
+        """Checked-out connections: created minus idle-in-pool."""
+        return max(0, self._created - self._idle.qsize())
+
+    def pool_stats(self) -> dict[str, int]:
+        return {
+            "active": self.active_count(),
+            "idle": self._idle.qsize(),
+            "created": self._created,
+            "max": self._max_size,
+        }
+
     def close_all(self) -> None:
         while True:
             try:
