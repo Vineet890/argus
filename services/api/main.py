@@ -14,6 +14,7 @@ load_dotenv()  # Load .env before importing modules that may read environment va
 from packages.core.auth import AuthService  # noqa: E402
 from packages.core.config import Settings, get_settings, validate_required_secrets  # noqa: E402
 from packages.core.service import InvestigationService  # noqa: E402
+from services.api.middleware import ActorRateLimitMiddleware  # noqa: E402
 from services.api.routes import router  # noqa: E402
 from services.api.security import (  # noqa: E402
     BodySizeLimitMiddleware,
@@ -78,6 +79,11 @@ def create_app(
     app.state.investigation_service = resolved_service
 
     app.add_middleware(SecurityHeadersMiddleware, enable_hsts=is_prod)
+    app.add_middleware(
+        ActorRateLimitMiddleware,
+        rpm=cfg.rate_limit_rpm,
+        window_seconds=float(cfg.rate_limit_window_seconds),
+    )
     app.add_middleware(
         RateLimitMiddleware,
         max_per_minute=cfg.rate_limit_per_min,

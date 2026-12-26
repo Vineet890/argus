@@ -90,6 +90,8 @@ class Settings(BaseModel):
     login_rate_limit_per_min: int = Field(default=10, ge=1, le=120)
     max_body_bytes: int = Field(default=65536, ge=1024, le=1_048_576)
     rate_limit_per_min: int = Field(default=60, ge=1, le=1000)
+    rate_limit_rpm: int = Field(default=100, ge=1, le=100000)
+    rate_limit_window_seconds: int = Field(default=60, ge=1, le=86400)
 
     db_pool_size: int = Field(default=4, ge=1, le=10)
     db_statement_timeout_ms: int = Field(default=5000, ge=100, le=60000)
@@ -253,6 +255,8 @@ def load_settings() -> Settings:
         login_rate_limit_per_min=int(os.getenv("VERIDICT_LOGIN_RATE_LIMIT_PER_MIN", "10")),
         max_body_bytes=int(os.getenv("VERIDICT_MAX_BODY_BYTES", "65536")),
         rate_limit_per_min=int(os.getenv("VERIDICT_RATE_LIMIT_PER_MIN", "60")),
+        rate_limit_rpm=int(os.getenv("VERIDICT_RATE_LIMIT_RPM", "100")),
+        rate_limit_window_seconds=int(os.getenv("VERIDICT_RATE_LIMIT_WINDOW_SECONDS", "60")),
         db_pool_size=int(os.getenv("VERIDICT_DB_POOL_SIZE", "4")),
         db_statement_timeout_ms=int(os.getenv("VERIDICT_DB_STATEMENT_TIMEOUT_MS", "5000")),
         omp_num_threads=int(os.getenv("OMP_NUM_THREADS", "2")),
