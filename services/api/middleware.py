@@ -99,7 +99,7 @@ class ActorRateLimitMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = (scope.get("path") or "")[:64]
-        if scope["type"] != "http" or path == "/health":
+        if scope["type"] != "http" or path in ("/health", "/metrics"):
             await self.app(scope, receive, send)
             return
 
