@@ -8,12 +8,19 @@ unread-count and mark-all so the surfaces can never drift.
 from __future__ import annotations
 
 import hashlib
+import json
+import time
 from typing import Any
 
 from psycopg.types.json import Jsonb
 
 from packages.core.contracts import Actor, Role
 from packages.db.connection import pooled_connection
+from packages.db.redis_cache import cache
+
+UNREAD_TTL = 5
+EVENTS_TTL = 60
+EVENTS_INDEX_CAP = 1000
 
 ISSUER_LEVEL = "('filing','market_move','chain_verify','job_recovery')"
 RECORD_LEVEL = "('approval','replay')"
@@ -119,6 +126,66 @@ def _visible_params(actor: Actor) -> list[Any]:
     return [actor.tenant_id, actor.actor_id, actor.role.value]
 
 
+# -- cache keys / invalidation -------------------------------------------
+
+def _unread_key(actor: Actor) -> str:
+    return cache.cache_key(
+        "unread", actor.tenant_id, actor.actor_id, actor.role.value)
+
+
+def _events_key(actor: Actor, since: tuple[str, str] | None,
+                limit: int) -> str:
+    cur = f"{since[0]}|{since[1]}" if since else "-"
+    return cache.cache_key(
+        "events", actor.tenant_id, actor.actor_id, actor.role.value,
+        cur, limit)
+
+
+def _uidy_key(tenant_id: str) -> str:
+    return cache.cache_key("uidy", tenant_id)
+
+
+def _eidx_key(tenant_id: str) -> str:
+    return cache.cache_key("eidx", tenant_id)
+
+
+def _aeidx_key(actor: Actor) -> str:
+    return cache.cache_key(
+        "aeidx", actor.tenant_id, actor.actor_id, actor.role.value)
+
+
+def _track_unread(tenant_id: str, key: str) -> None:
+    ik = _uidy_key(tenant_id)
+    cache.sadd(ik, key)
+
+
+def _track_events(actor: Actor, tenant_id: str, key: str) -> None:
+    now = time.time()
+    te = _eidx_key(tenant_id)
+    ae = _aeidx_key(actor)
+    for idx in (te, ae):
+        cache.zadd(idx, key, now)
+        cache.zremrangebysrank(idx, 0, -(EVENTS_INDEX_CAP + 1))
+
+
+def _invalidate_tenant(tenant_id: str) -> None:
+    """Drop every cached notification surface for a tenant (on emit)."""
+    uidy = _uidy_key(tenant_id)
+    cache.delete(*cache.smembers(uidy))
+    cache.delete(uidy)
+    eidx = _eidx_key(tenant_id)
+    cache.delete(*cache.zrange(eidx, 0, -1))
+    cache.delete(eidx)
+
+
+def _invalidate_actor(actor: Actor) -> None:
+    """Drop one actor's cached unread count and event lists."""
+    cache.delete(_unread_key(actor))
+    ae = _aeidx_key(actor)
+    cache.delete(*cache.zrange(ae, 0, -1))
+    cache.delete(ae)
+
+
 def _row(r: Any) -> dict[str, Any]:
     return {
         "event_id": str(r[0]), "tenant_id": r[1], "actor_id": r[2],
@@ -155,11 +222,21 @@ def emit_notification(
                      Jsonb(clean), audit_chain_seq, dedupe_key),
                 )
                 r = cur.fetchone()
+    if r is not None:
+        _invalidate_tenant(tenant_id)
     return _row(r) if r else None
 
 
 def list_notifications(actor: Actor, *, since: tuple[str, str] | None = None,
                        limit: int = 100) -> list[dict[str, Any]]:
+    limit = max(1, min(limit, 500))
+    key = _events_key(actor, since, limit)
+    hit = cache.get(key)
+    if hit is not None:
+        try:
+            return json.loads(hit)
+        except (TypeError, ValueError):
+            pass
     params = _visible_params(actor)
     cursor = since if since else _CURSOR_EPOCH
     params += [cursor[0], cursor[1]]
@@ -167,12 +244,22 @@ def list_notifications(actor: Actor, *, since: tuple[str, str] | None = None,
         with conn.cursor() as cur:
             cur.execute(
                 _Q_LIST,
-                [actor.actor_id] + params + [max(1, min(limit, 500))],
+                [actor.actor_id] + params + [limit],
             )
-            return [_row(r) for r in cur.fetchall()]
+            rows = [_row(r) for r in cur.fetchall()]
+    cache.set(key, json.dumps(rows, default=str), EVENTS_TTL)
+    _track_events(actor, actor.tenant_id, key)
+    return rows
 
 
 def unread_count(actor: Actor) -> int:
+    key = _unread_key(actor)
+    hit = cache.get(key)
+    if hit is not None:
+        try:
+            return int(hit)
+        except (TypeError, ValueError):
+            pass
     params = _visible_params(actor)
     with pooled_connection() as conn:
         with conn.cursor() as cur:
@@ -180,7 +267,10 @@ def unread_count(actor: Actor) -> int:
                 _Q_UNREAD,
                 [actor.actor_id, actor.actor_id] + params,
             )
-            return int(cur.fetchone()[0])
+            n = int(cur.fetchone()[0])
+    cache.set(key, str(n), UNREAD_TTL)
+    _track_unread(actor.tenant_id, key)
+    return n
 
 
 def mark_read(actor: Actor, event_id: str) -> None:
@@ -192,6 +282,7 @@ def mark_read(actor: Actor, event_id: str) -> None:
                     _Q_MARK_READ,
                     [actor.actor_id, event_id] + params,
                 )
+    _invalidate_actor(actor)
 
 
 def mark_all_read(actor: Actor) -> int:
@@ -203,7 +294,9 @@ def mark_all_read(actor: Actor) -> int:
                     _Q_MARK_ALL,
                     [actor.actor_id, actor.actor_id] + params,
                 )
-                return cur.rowcount
+                n = cur.rowcount
+    _invalidate_actor(actor)
+    return n
 
 
 def dismiss(actor: Actor) -> None:
@@ -217,6 +310,7 @@ def dismiss(actor: Actor) -> None:
                        DO UPDATE SET dismissed_at = now()""",
                     (actor.actor_id, actor.tenant_id),
                 )
+    _invalidate_actor(actor)
 
 
 def add_watchlist(actor: Actor, ticker: str) -> dict[str, Any]:
