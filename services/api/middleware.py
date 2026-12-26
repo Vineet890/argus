@@ -156,3 +156,52 @@ class ActorRateLimitMiddleware:
         with self._lock:
             self._buckets.clear()
             self._actor_cache.clear()
+
+
+class PrometheusMetricsMiddleware:
+    """RED metrics: request count, latency histogram, DB pool gauge."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    @staticmethod
+    def _handler(scope: Scope) -> str:
+        route = scope.get("route")
+        path = getattr(route, "path", None) or scope.get("path", "")
+        return str(path)[:128]
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        from packages.core import prom_metrics
+
+        if not prom_metrics.metrics_enabled():
+            await self.app(scope, receive, send)
+            return
+
+        started = time.perf_counter()
+        status = 0
+
+        async def send_wrapper(message):
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = int(message.get("status", 0))
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        finally:
+            duration = time.perf_counter() - started
+            prom_metrics.observe_request(
+                scope.get("method", "GET"),
+                self._handler(scope),
+                status or 0,
+                duration,
+            )
+            try:
+                from packages.db.connection import get_pool
+
+                prom_metrics.observe_db_pool(get_pool().active_count())
+            except Exception:  # noqa: BLE001
+                pass

@@ -102,6 +102,14 @@ def _extract_bearer(request: Request) -> str | None:
 
 
 def get_current_actor(request: Request) -> Actor:
+    actor = _resolve_current_actor(request)
+    from packages.core.structured_logging import set_log_context
+
+    set_log_context(actor.actor_id, actor.tenant_id)
+    return actor
+
+
+def _resolve_current_actor(request: Request) -> Actor:
     auth = _get_auth(request)
     settings = _get_settings(request)
 
@@ -650,6 +658,9 @@ def _notif_actor(request: Request) -> Actor:
     session = auth.resolve_session(cookie)
     if session is None:
         raise HTTPException(status_code=401, detail="Invalid or expired session")
+    from packages.core.structured_logging import set_log_context
+
+    set_log_context(session.actor.actor_id, session.actor.tenant_id)
     return session.actor
 
 
