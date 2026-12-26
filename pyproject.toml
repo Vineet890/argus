@@ -16,6 +16,7 @@ dependencies = [
     "psycopg[binary]>=3.3.10",
     "pydantic>=2.14.4",
     "python-dotenv>=1.2.4",
+    "redis>=5.2.0,<8.2.1",
     "sentence-transformers>=6.3.0",
     "uvicorn[standard]>=0.56.0",
 ]
